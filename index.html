@@ -46,9 +46,10 @@ aside{width:260px;background:var(--sidebar-bg);color:#cbd5e1;display:flex;flex-d
 .menu button.active{background:var(--sidebar-active);color:white;font-weight:600;box-shadow:0 4px 12px rgba(37,99,235,0.3)}
 
 .sidebar-footer{padding:16px;border-top:1px solid #1e293b;text-align:center}
-.school-badge{background:#1e293b;padding:12px;border-radius:8px;margin-bottom:12px;text-align:left}
+.school-badge{background:#1e293b;padding:12px;border-radius:8px;margin-bottom:12px;text-align:left;display:flex;align-items:center;gap:10px}
 .school-badge b{color:white;display:block;font-size:13px}
-.school-badge span{font-size:11px;color:#94a3b8}
+.school-badge span{font-size:11px;color:#94a3b8;display:block}
+.school-badge img{width:34px;height:34px;object-fit:contain;border-radius:6px;background:#fff;padding:2px;flex-shrink:0}
 
 .wrapper{margin-left:260px;flex:1;display:flex;flex-direction:column;min-width:0}
 topbar{background:white;padding:14px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:90}
@@ -103,7 +104,7 @@ label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4
 
 @media(max-width:768px){
   aside{width:70px}
-  aside .brand h2,aside .brand p,.menu span,.school-badge{display:none}
+  aside .brand h2,aside .brand p,.menu span,.school-badge div{display:none}
   .wrapper{margin-left:70px}
 }
 </style>
@@ -151,8 +152,11 @@ label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4
 </div>
 <div class="sidebar-footer">
   <div class="school-badge">
-    <span id="sidebarSchoolName">Green Valley High</span>
-    <span>Kampala, Uganda</span>
+    <img id="sidebarSchoolBadge" class="hidden" alt="School Badge">
+    <div>
+      <span id="sidebarSchoolName">Green Valley High</span>
+      <span>Kampala, Uganda</span>
+    </div>
   </div>
   <button class="danger" style="width:100%;padding:8px" onclick="signOut()">Sign Out</button>
 </div>
@@ -200,8 +204,16 @@ label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4
         </select>
       </div>
     </div>
-    <div style="display:flex;align-items:center;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <input id="newSchoolName" placeholder="New school name..." style="width:160px">
+      <div style="display:flex;flex-direction:column;font-size:11px">
+        <label style="margin:0">School Badge *</label>
+        <input id="newSchoolBadge" type="file" accept="image/*" style="width:170px;padding:4px">
+      </div>
+      <div style="display:flex;flex-direction:column;font-size:11px">
+        <label style="margin:0">Report Template *</label>
+        <input id="newSchoolTemplate" type="file" accept="image/*,.pdf" style="width:185px;padding:4px">
+      </div>
       <button onclick="createSchool()">Create School</button>
       <button class="secondary" onclick="refreshAll()">Refresh</button>
       <button class="danger" onclick="deleteActiveSchool()">Delete School</button>
@@ -287,7 +299,7 @@ label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4
     </div>
   </div>
 
-  <!-- PAGE: STUDENTS & BIODATA (FEATURE 3) -->
+  <!-- PAGE: STUDENTS & BIODATA -->
   <div id="page-students" class="page-section hidden">
     <div class="card">
       <h2 id="studentFormTitle">Student Registration & Extended Biodata</h2>
@@ -408,7 +420,7 @@ label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4
     </div>
   </div>
 
-  <!-- PAGE: PAYMENTS & AUTOMATED COMMUNICATIONS (FEATURE 4) -->
+  <!-- PAGE: PAYMENTS & AUTOMATED COMMUNICATIONS -->
   <div id="page-payments" class="page-section hidden">
     <div class="card" style="border-left: 4px solid var(--green)">
       <h2>📢 Automated Parent Communications & Broadcast Center (WhatsApp & Email)</h2>
@@ -671,6 +683,7 @@ label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4
       </div>
       <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
       <h3 id="schoolInfoTitle">School Details</h3>
+      <div id="schoolTemplatePreview" style="margin-bottom:12px"></div>
       <p id="schoolInfoText" class="small"></p>
     </div>
   </div>
@@ -712,6 +725,15 @@ const ALLOWED_CLASSES=["S.1","S.2","S.3","S.4","S.5","S.6"];
 const $=id=>document.getElementById(id);
 const money=n=>"UGX "+Number(n||0).toLocaleString("en-UG");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function readFileAsDataURL(file){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Could not read file."));
+    reader.readAsDataURL(file);
+  });
+}
 
 function readableDate(val){
   if(!val)return "—";
@@ -755,7 +777,7 @@ function lockFinances(){
   renderDashboard();
 }
 
-// FEATURE 3: LEVEL & BIODATA TOGGLES
+// LEVEL & BIODATA TOGGLES
 function toggleLevelFields(){
   const lvl = $("studentLevel").value;
   const combGroup = $("alevelCombGroup");
@@ -767,7 +789,7 @@ function toggleLevelFields(){
   }
 }
 
-// FEATURE 4: AUTOMATED COMMUNICATIONS & BROADCASTS
+// AUTOMATED COMMUNICATIONS & BROADCASTS
 function toggleCommTarget(){
   const scope = $("commScope").value;
   const classWrap = $("commClassGroupWrapper");
@@ -836,11 +858,9 @@ function dispatchParentCommunication(){
       countTriggered++;
     });
   } else {
-    // Email channel
     const validRecipients = recipients.filter(s => s.parent_email && s.parent_email.includes("@"));
     if(!validRecipients.length){alert("None of the selected recipients have a valid parent email address recorded.");return;}
     
-    // Trigger bulk mailto or window open for email
     const emails = validRecipients.map(s => s.parent_email).join(",");
     const mailtoLink = "mailto:" + emails + "?subject=" + encodeURIComponent(subject || "School Circular - " + schoolName) + "&body=" + encodeURIComponent(body);
     window.location.href = mailtoLink;
@@ -921,13 +941,35 @@ async function loadSchools(){
   let schoolsData = [];
   
   if(currentUser.email === "mukuruanold5@gmail.com"){
-    const {data, error} = await db.from("schools").select("id, name");
-    if(error){message("schoolMessage","Could not load schools: "+error.message,true);return;}
-    schoolsData = (data||[]).map(s => ({id: s.id, name: s.name, role: "admin"}));
+    let res = await db.from("schools").select("id, name, badge_url, report_template_url");
+    if(res.error && /column/i.test(res.error.message)){
+      res = await db.from("schools").select("id, name");
+    }
+    if(res.error){message("schoolMessage","Could not load schools: "+res.error.message,true);return;}
+    schoolsData = (res.data||[]).map(s => ({
+      id: s.id,
+      name: s.name,
+      badge_url: s.badge_url || null,
+      report_template_url: s.report_template_url || null,
+      role: "admin"
+    }));
   } else {
-    const {data, error} = await db.from("school_members").select("school_id, role, schools(id, name)").eq("user_id", currentUser.id);
-    if(error){message("schoolMessage","Could not load schools: "+error.message,true);return;}
-    schoolsData = (data||[]).map(r => ({id: r.school_id, name: r.schools?.name || "School", role: r.role})).filter(s => s.id);
+    let res = await db.from("school_members")
+      .select("school_id, role, schools(id, name, badge_url, report_template_url)")
+      .eq("user_id", currentUser.id);
+    if(res.error && /column/i.test(res.error.message)){
+      res = await db.from("school_members")
+        .select("school_id, role, schools(id, name)")
+        .eq("user_id", currentUser.id);
+    }
+    if(res.error){message("schoolMessage","Could not load schools: "+res.error.message,true);return;}
+    schoolsData = (res.data||[]).map(r => ({
+      id: r.school_id,
+      name: r.schools?.name || "School",
+      badge_url: r.schools?.badge_url || null,
+      report_template_url: r.schools?.report_template_url || null,
+      role: r.role
+    })).filter(s => s.id);
   }
 
   schools = schoolsData;
@@ -935,7 +977,7 @@ async function loadSchools(){
   
   if(!schools.length){
     currentSchoolId = null; clearTables();
-    $("schoolMessage").innerHTML = '<div class="msg error">No school linked. Create one below!</div>';
+    $("schoolMessage").innerHTML = '<div class="msg error">No school linked. Create one below with a badge and report template!</div>';
     return;
   }
   
@@ -946,13 +988,34 @@ async function loadSchools(){
 
 async function createSchool(){
   const name=$("newSchoolName").value.trim();
+  const badgeFile=$("newSchoolBadge").files[0];
+  const templateFile=$("newSchoolTemplate").files[0];
+
   if(!name){message("schoolMessage","Enter a school name.",true);return;}
-  const {data:sch,error}=await db.from("schools").insert({name,created_by:currentUser.id}).select("id,name").single();
+  if(!badgeFile){message("schoolMessage","Please upload the school badge image.",true);return;}
+  if(!templateFile){message("schoolMessage","Please upload the school report card template.",true);return;}
+
+  let badge_url = null;
+  let report_template_url = null;
+  try {
+    badge_url = await readFileAsDataURL(badgeFile);
+    report_template_url = await readFileAsDataURL(templateFile);
+  } catch(e) {
+    message("schoolMessage","Failed to read uploaded badge or report template.",true);
+    return;
+  }
+
+  const {data:sch,error}=await db.from("schools")
+    .insert({name,created_by:currentUser.id,badge_url,report_template_url})
+    .select("id,name,badge_url,report_template_url")
+    .single();
   if(error){message("schoolMessage",error.message,true);return;}
   await db.from("school_members").insert({school_id:sch.id,user_id:currentUser.id,role:"admin"});
   $("newSchoolName").value="";
+  $("newSchoolBadge").value="";
+  $("newSchoolTemplate").value="";
   await loadSchools();
-  alert("School created successfully!");
+  alert("School created successfully with badge and report card template!");
 }
 
 async function deleteActiveSchool(){
@@ -1036,7 +1099,18 @@ function renderAll(){
   const sch=schools.find(x=>x.id===currentSchoolId);
   if(sch){
     $("sidebarSchoolName").textContent=sch.name;
+    const badgeEl = $("sidebarSchoolBadge");
+    if(sch.badge_url){
+      badgeEl.src = sch.badge_url;
+      badgeEl.classList.remove("hidden");
+    } else {
+      badgeEl.removeAttribute("src");
+      badgeEl.classList.add("hidden");
+    }
     $("schoolInfoTitle").textContent="School: "+sch.name;
+    $("schoolTemplatePreview").innerHTML = sch.report_template_url && sch.report_template_url.startsWith("data:image")
+      ? '<img src="'+sch.report_template_url+'" alt="Report Card Template" style="max-height:180px;border:1px solid var(--line);border-radius:6px">'
+      : (sch.report_template_url ? '<span class="pill pill-s1">PDF Report Template Uploaded</span>' : '');
     $("schoolInfoText").textContent="Connected Administrator Account: "+currentUser?.email;
   }
 }
@@ -1060,7 +1134,6 @@ function renderDashboard(){
 
   $("statStudents").textContent=list.length;
 
-  // EXPECTED AND COLLECTED FEES LOCKED UNLESS UNLOCKED
   if(financesUnlocked){
     $("statExpected").textContent=money(exp);
     $("statCollected").textContent=money(col);
@@ -1266,15 +1339,8 @@ function renderStudentSelect(){
   const searchQ = ($("paymentSearchInput")?.value || "").toLowerCase();
 
   const list = activeStudents().filter(s => {
-    const matchesClass =
-      !sel || String(s.class_name || "").trim() === sel;
-
-    const matchesSearch =
-      !searchQ ||
-      [s.admission_no, s.full_name].some(v =>
-        String(v || "").toLowerCase().includes(searchQ)
-      );
-
+    const matchesClass = !sel || String(s.class_name || "").trim() === sel;
+    const matchesSearch = !searchQ || [s.admission_no, s.full_name].some(v => String(v || "").toLowerCase().includes(searchQ));
     return matchesClass && matchesSearch;
   });
 
@@ -1339,8 +1405,33 @@ function printReceiptById(id){const p=payments.find(x=>String(x.id)===String(id)
 function printReceipt(p){
   const s=students.find(x=>String(x.id)===String(p.student_id));
   const sch=schools.find(x=>x.id===currentSchoolId);
+
+  const badgeHtml = sch?.badge_url
+    ? '<img src="'+sch.badge_url+'" alt="School Badge" style="height:64px;width:64px;object-fit:contain;margin:0 auto 6px;display:block">'
+    : '';
+
+  const templateBgStyle = (sch?.report_template_url && sch.report_template_url.startsWith("data:image"))
+    ? 'background-image:url(\''+sch.report_template_url+'\');background-size:100% 100%;background-repeat:no-repeat;'
+    : 'background:#ffffff;';
+
   const w=window.open("","_blank");
-  w.document.write('<!doctype html><html><head><title>Receipt</title><style>body{font-family:Arial;padding:24px}.box{max-width:600px;margin:auto;border:2px solid #0f172a;padding:24px;border-radius:8px}h2{text-align:center;margin:0}table{width:100%;border-collapse:collapse;margin:20px 0}td{padding:10px;border-bottom:1px solid #ddd}</style></head><body><div class="box"><h2>'+esc(sch?.name||"School")+'</h2><p style="text-align:center">OFFICIAL FEES RECEIPT</p><hr><p><b>Receipt No:</b> '+receiptNo(p)+'</p><p><b>Date:</b> '+readableDate(p.paid_at)+'</p><p><b>Student:</b> '+esc(s?.full_name)+' ('+esc(s?.admission_no)+')</p><p><b>Class:</b> '+esc(s?.class_name)+'</p><table><tr><td>Amount Paid</td><td><b>'+money(p.amount)+'</b></td></tr><tr><td>Method</td><td>'+esc(p.method)+'</td></tr><tr><td>Total Paid to Date</td><td>'+money(paid(s?.id))+'</td></tr><tr><td>Remaining Balance</td><td><b>'+money(balance(s))+'</b></td></tr></table><p style="text-align:center;margin-top:30px">Thank you for paying fees!</p></div><script>window.onload=()=>window.print()<\/script></body></html>');
+  w.document.write(
+    '<!doctype html><html><head><title>Receipt</title>' +
+    '<style>body{font-family:Arial,sans-serif;padding:24px;margin:0}' +
+    '.box{max-width:620px;margin:auto;border:2px solid #0f172a;padding:24px;border-radius:8px;'+templateBgStyle+'}' +
+    '.overlay{background:rgba(255,255,255,0.92);padding:18px;border-radius:6px}' +
+    'h2{text-align:center;margin:0}table{width:100%;border-collapse:collapse;margin:20px 0}td{padding:10px;border-bottom:1px solid #cbd5e1}' +
+    '@media print{body{padding:0}.box{border:none;max-width:100%}}</style></head><body>' +
+    '<div class="box"><div class="overlay">' +
+    badgeHtml +
+    '<h2>'+esc(sch?.name||"School")+'</h2><p style="text-align:center">OFFICIAL FEES RECEIPT</p><hr>' +
+    '<p><b>Receipt No:</b> '+receiptNo(p)+'</p><p><b>Date:</b> '+readableDate(p.paid_at)+'</p>' +
+    '<p><b>Student:</b> '+esc(s?.full_name)+' ('+esc(s?.admission_no)+')</p><p><b>Class:</b> '+esc(s?.class_name)+'</p>' +
+    '<table><tr><td>Amount Paid</td><td><b>'+money(p.amount)+'</b></td></tr><tr><td>Method</td><td>'+esc(p.method)+'</td></tr>' +
+    '<tr><td>Total Paid to Date</td><td>'+money(paid(s?.id))+'</td></tr><tr><td>Remaining Balance</td><td><b>'+money(balance(s))+'</b></td></tr></table>' +
+    '<p style="text-align:center;margin-top:30px">Thank you for paying fees!</p>' +
+    '</div></div><script>window.onload=()=>window.print()<\/script></body></html>'
+  );
   w.document.close();
 }
 
@@ -1576,6 +1667,14 @@ function printReportCard(a){
   const tot = subKeys.reduce((acc,k)=>acc+Number(scores[k]||0),0);
   const avg = subKeys.length ? (tot / subKeys.length).toFixed(1) : 0;
 
+  const badgeHtml = sch?.badge_url
+    ? '<img src="'+sch.badge_url+'" alt="School Badge" style="height:76px;width:76px;object-fit:contain;margin:0 auto 8px;display:block">'
+    : '';
+
+  const templateBgStyle = (sch?.report_template_url && sch.report_template_url.startsWith("data:image"))
+    ? 'background-image:url(\''+sch.report_template_url+'\');background-size:100% 100%;background-repeat:no-repeat;'
+    : 'background:#ffffff;';
+
   const rowsHtml = customSubjects.map(sub => {
     const score = scores[sub.id];
     if(score === undefined) return "";
@@ -1584,7 +1683,22 @@ function printReportCard(a){
   }).join("");
 
   const w=window.open("","_blank");
-  w.document.write('<!doctype html><html><head><title>Report Card</title><style>body{font-family:Arial;padding:24px}.card{max-width:700px;margin:auto;border:2px solid #0f172a;padding:24px;border-radius:8px}h2{text-align:center;margin:0}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{padding:10px;border:1px solid #ccc;text-align:left;font-size:13px}th{background:#f8fafc}.rem{background:#f8fafc;padding:12px;border:1px solid #cbd5e1;border-radius:6px;margin-top:12px}</style></head><body><div class="card"><h2>'+esc(sch?.name||"School")+'</h2><p style="text-align:center"><b>OFFICIAL TERMLY ACADEMIC REPORT CARD</b><br>'+esc(a.term)+'</p><hr><p><b>Admission:</b> '+esc(s?.admission_no)+' | <b>Student Name:</b> '+esc(s?.full_name)+' | <b>Class:</b> '+esc(s?.class_name)+'</p><table><thead><tr><th>Subject</th><th>Score (100)</th><th>Grade / Remarks</th></tr></thead><tbody>'+rowsHtml+'<tr><td><b>Total Score / Average</b></td><td colspan="2"><b>'+tot+' (Average: '+avg+'%)</b></td></tr></tbody></table><div class="rem"><p><b>Class Teacher Remarks:</b> '+esc(a.teacher_remarks||"None")+'</p><p><b>Headteacher Remarks:</b> '+esc(a.head_remarks||"None")+'</p></div><p style="margin-top:25px">Headteacher Signature: ______________________ Stamp: ______________________</p></div><script>window.onload=()=>window.print()<\/script></body></html>');
+  w.document.write(
+    '<!doctype html><html><head><title>Report Card</title>' +
+    '<style>body{font-family:Arial,sans-serif;padding:24px;margin:0}' +
+    '.card{max-width:740px;min-height:920px;margin:auto;border:2px solid #0f172a;padding:24px;border-radius:8px;box-sizing:border-box;'+templateBgStyle+'}' +
+    '.overlay{background:rgba(255,255,255,0.9);padding:18px;border-radius:6px}' +
+    'h2{text-align:center;margin:0}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{padding:10px;border:1px solid #334155;text-align:left;font-size:13px}th{background:#f8fafc}.rem{background:#f8fafc;padding:12px;border:1px solid #cbd5e1;border-radius:6px;margin-top:12px}' +
+    '@media print{body{padding:0}.card{border:none;max-width:100%;min-height:100vh}}</style></head><body>' +
+    '<div class="card"><div class="overlay">' +
+    badgeHtml +
+    '<h2>'+esc(sch?.name||"School")+'</h2><p style="text-align:center"><b>OFFICIAL TERMLY ACADEMIC REPORT CARD</b><br>'+esc(a.term)+'</p><hr>' +
+    '<p><b>Admission:</b> '+esc(s?.admission_no)+' | <b>Student Name:</b> '+esc(s?.full_name)+' | <b>Class:</b> '+esc(s?.class_name)+'</p>' +
+    '<table><thead><tr><th>Subject</th><th>Score (100)</th><th>Grade / Remarks</th></tr></thead><tbody>'+rowsHtml+'<tr><td><b>Total Score / Average</b></td><td colspan="2"><b>'+tot+' (Average: '+avg+'%)</b></td></tr></tbody></table>' +
+    '<div class="rem"><p><b>Class Teacher Remarks:</b> '+esc(a.teacher_remarks||"None")+'</p><p><b>Headteacher Remarks:</b> '+esc(a.head_remarks||"None")+'</p></div>' +
+    '<p style="margin-top:25px">Headteacher Signature: ______________________ Stamp: ______________________</p>' +
+    '</div></div><script>window.onload=()=>window.print()<\/script></body></html>'
+  );
   w.document.close();
 }
 
