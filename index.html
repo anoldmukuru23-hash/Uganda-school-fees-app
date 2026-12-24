@@ -102,6 +102,8 @@ label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4
 .msg.success{background:#d1fae5;color:#065f46;border:1px solid #a7f3d0}
 .msg.error{background:#fee2e2;color:#991b1b;border:1px solid #fecaca}
 
+.passport-thumb{width:38px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#f8fafc;vertical-align:middle;margin-right:8px}
+
 @media(max-width:768px){
   aside{width:70px}
   aside .brand h2,aside .brand p,.menu span,.school-badge div{display:none}
@@ -303,8 +305,9 @@ label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4
   <div id="page-students" class="page-section hidden">
     <div class="card">
       <h2 id="studentFormTitle">Student Registration & Extended Biodata</h2>
-      <p style="color:var(--muted);font-size:13px;margin-bottom:14px">Register complete student profile with level separation, date of birth, gender, boarding status, and A-Level subject combinations.</p>
+      <p style="color:var(--muted);font-size:13px;margin-bottom:14px">Register complete student profile with level separation, date of birth, gender, boarding status, passport photo, and A-Level subject combinations.</p>
       <input type="hidden" id="editStudentId">
+      <input type="hidden" id="existingPassportUrl">
       <div class="form-grid">
         <div><label>Admission Number *</label><input id="admission" placeholder="e.g. S.1/001"></div>
         <div><label>Student Full Name *</label><input id="studentName" placeholder="Full name"></div>
@@ -346,6 +349,11 @@ label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4
         <div><label>Expected Term Fees (UGX) *</label><input id="expectedFees" type="number" min="0" placeholder="e.g. 450000" value="0"></div>
         <div><label>Parent WhatsApp Number</label><input id="parentWhatsApp" placeholder="e.g. 256770000000"></div>
         <div><label>Parent Email Address</label><input id="parentEmail" type="email" placeholder="parent@gmail.com"></div>
+        <div>
+          <label>Student Passport Photo (For Report Card)</label>
+          <input id="studentPassport" type="file" accept="image/*" style="padding:6px">
+          <img id="passportPreview" class="passport-thumb hidden" style="margin-top:6px" alt="Passport Preview">
+        </div>
       </div>
       <div class="actions">
         <button onclick="saveStudent()">Save Student Record</button>
@@ -726,13 +734,44 @@ const $=id=>document.getElementById(id);
 const money=n=>"UGX "+Number(n||0).toLocaleString("en-UG");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-function readFileAsDataURL(file){
-  return new Promise((resolve, reject) => {
+async function readFileAsDataURL(file, { maxWidth = 1200, quality = 0.78, maxBytes = 1500000 } = {}) {
+  if (!file) return null;
+
+  if (!file.type.startsWith("image/")) {
+    if (file.size > maxBytes) {
+      throw new Error("Template file is too large for direct upload. Use an image (JPG/PNG) under 1.5 MB.");
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Could not read template file."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error("Could not read file."));
+    reader.onerror = () => reject(new Error("Could not read image file."));
     reader.readAsDataURL(file);
   });
+
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Invalid image file."));
+    el.src = dataUrl;
+  });
+
+  const scale = Math.min(1, maxWidth / (img.width || maxWidth));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.width * scale));
+  canvas.height = Math.max(1, Math.round(img.height * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const outputType = file.type === "image/png" ? "image/png" : "image/jpeg";
+  return canvas.toDataURL(outputType, quality);
 }
 
 function readableDate(val){
@@ -751,7 +790,7 @@ function showPage(id){
 }
 
 function message(id,text,error=false){
-  $(id).innerHTML='<div class="msg '+(error?'error':'success')+'">✅ '+esc(text)+'</div>';
+  $(id).innerHTML='<div class="msg '+(error?'error':'success')+'">'+(error?'⚠️ ':'✅ ')+esc(text)+'</div>';
   setTimeout(()=>$(id).innerHTML="",6000);
 }
 
@@ -998,10 +1037,10 @@ async function createSchool(){
   let badge_url = null;
   let report_template_url = null;
   try {
-    badge_url = await readFileAsDataURL(badgeFile);
-    report_template_url = await readFileAsDataURL(templateFile);
+    badge_url = await readFileAsDataURL(badgeFile, { maxWidth: 400, quality: 0.85 });
+    report_template_url = await readFileAsDataURL(templateFile, { maxWidth: 1240, quality: 0.72 });
   } catch(e) {
-    message("schoolMessage","Failed to read uploaded badge or report template.",true);
+    message("schoolMessage", e?.message || "Failed to process uploaded badge or report template.", true);
     return;
   }
 
@@ -1009,8 +1048,9 @@ async function createSchool(){
     .insert({name,created_by:currentUser.id,badge_url,report_template_url})
     .select("id,name,badge_url,report_template_url")
     .single();
-  if(error){message("schoolMessage",error.message,true);return;}
-  await db.from("school_members").insert({school_id:sch.id,user_id:currentUser.id,role:"admin"});
+  if(error){message("schoolMessage","Failed to save school uploads: "+error.message,true);return;}
+  const memRes = await db.from("school_members").insert({school_id:sch.id,user_id:currentUser.id,role:"admin"});
+  if(memRes.error){message("schoolMessage","School saved, but member link failed: "+memRes.error.message,true);return;}
   $("newSchoolName").value="";
   $("newSchoolBadge").value="";
   $("newSchoolTemplate").value="";
@@ -1157,13 +1197,17 @@ function renderDashboard(){
 function renderStudents(){
   const q=($("studentSearch")?.value||"").toLowerCase();
   const list=activeStudents().filter(s=>[s.admission_no,s.full_name,s.class_name].some(v=>String(v||"").toLowerCase().includes(q)));
-  $("studentsBody").innerHTML=list.map(s=>'<tr><td>'+esc(s.admission_no)+'</td><td style="font-weight:600">'+esc(s.full_name)+'</td><td>'+esc(s.education_level||"O-Level")+' / <span class="pill pill-'+String(s.class_name||"s1").toLowerCase().replace(".","")+'">'+esc(s.class_name)+'</span></td><td>'+esc(s.gender||"—")+' / '+esc(s.dob||"—")+'</td><td>'+esc(s.residence||"Day")+'</td><td>'+money(expected(s))+'</td><td>'+money(paid(s.id))+'</td><td><div class="actions"><button class="secondary" onclick="editStudent(\''+s.id+'\')">Edit</button><button class="secondary" onclick="archiveStudent(\''+s.id+'\')">Archive</button><button class="danger" onclick="deleteStudent(\''+s.id+'\')">Delete</button></div></td></tr>').join("")||'<tr><td colspan="8">No students registered yet.</td></tr>';
+  $("studentsBody").innerHTML=list.map(s=>{
+    const thumb = s.passport_url ? '<img src="'+s.passport_url+'" class="passport-thumb" alt="Passport">' : '';
+    return '<tr><td>'+esc(s.admission_no)+'</td><td style="font-weight:600">'+thumb+esc(s.full_name)+'</td><td>'+esc(s.education_level||"O-Level")+' / <span class="pill pill-'+String(s.class_name||"s1").toLowerCase().replace(".","")+'">'+esc(s.class_name)+'</span></td><td>'+esc(s.gender||"—")+' / '+esc(s.dob||"—")+'</td><td>'+esc(s.residence||"Day")+'</td><td>'+money(expected(s))+'</td><td>'+money(paid(s.id))+'</td><td><div class="actions"><button class="secondary" onclick="editStudent(\''+s.id+'\')">Edit</button><button class="secondary" onclick="archiveStudent(\''+s.id+'\')">Archive</button><button class="danger" onclick="deleteStudent(\''+s.id+'\')">Delete</button></div></td></tr>';
+  }).join("")||'<tr><td colspan="8">No students registered yet.</td></tr>';
 }
 
 function editStudent(id){
   const s=students.find(x=>String(x.id)===String(id));
   if(!s)return;
   $("editStudentId").value=s.id;
+  $("existingPassportUrl").value=s.passport_url||"";
   $("admission").value=s.admission_no||"";
   $("studentName").value=s.full_name||"";
   $("studentLevel").value=s.education_level||"O-Level";
@@ -1176,6 +1220,10 @@ function editStudent(id){
   $("expectedFees").value=expected(s);
   $("parentWhatsApp").value=s.parent_whatsapp||"";
   $("parentEmail").value=s.parent_email||"";
+  $("studentPassport").value="";
+  const preview = $("passportPreview");
+  if(s.passport_url){preview.src=s.passport_url;preview.classList.remove("hidden");}
+  else{preview.removeAttribute("src");preview.classList.add("hidden");}
   $("studentFormTitle").textContent="Edit Student: "+s.full_name;
   $("cancelStudentEdit").classList.remove("hidden");
   window.scrollTo({top:0,behavior:"smooth"});
@@ -1183,6 +1231,7 @@ function editStudent(id){
 
 function resetStudentForm(){
   $("editStudentId").value="";
+  $("existingPassportUrl").value="";
   $("admission").value="";
   $("studentName").value="";
   $("studentLevel").value="O-Level";
@@ -1195,6 +1244,10 @@ function resetStudentForm(){
   $("expectedFees").value="0";
   $("parentWhatsApp").value="";
   $("parentEmail").value="";
+  $("studentPassport").value="";
+  const preview = $("passportPreview");
+  preview.removeAttribute("src");
+  preview.classList.add("hidden");
   $("studentFormTitle").textContent="Student Registration & Extended Biodata";
   $("cancelStudentEdit").classList.add("hidden");
   $("studentMessage").innerHTML="";
@@ -1213,8 +1266,19 @@ async function saveStudent(){
   const fees=Number($("expectedFees").value||0);
   const parent_whatsapp=$("parentWhatsApp").value.trim();
   const parent_email=$("parentEmail").value.trim();
+  const passportFile=$("studentPassport").files[0];
 
   if(!admission_no||!full_name){message("studentMessage","Enter admission number and full name.",true);return;}
+
+  let passport_url = $("existingPassportUrl").value || null;
+  if(passportFile){
+    try {
+      passport_url = await readFileAsDataURL(passportFile, { maxWidth: 360, quality: 0.82 });
+    } catch(e) {
+      message("studentMessage", e?.message || "Failed to process student passport photo.", true);
+      return;
+    }
+  }
 
   const payload={
     school_id:currentSchoolId,
@@ -1228,19 +1292,27 @@ async function saveStudent(){
     subject_combination:subject_combination||null,
     fees_expected:fees,
     parent_whatsapp:parent_whatsapp||null,
-    parent_email:parent_email||null
+    parent_email:parent_email||null,
+    passport_url
   };
 
   let error=null;
   if(editId){
-    const res=await db.from("students").update(payload).eq("id",editId).eq("school_id",currentSchoolId);
+    let res=await db.from("students").update(payload).eq("id",editId).eq("school_id",currentSchoolId);
+    if(res.error&&/column/i.test(res.error.message)){
+      const fallback={...payload};
+      delete fallback.passport_url;
+      res=await db.from("students").update(fallback).eq("id",editId).eq("school_id",currentSchoolId);
+    }
     error=res.error;
   }else{
     payload.status="Active";
     let res=await db.from("students").insert(payload).select().single();
     if(res.error&&/column/i.test(res.error.message)){
-      delete payload.fees_expected;payload.fee_expected=fees;
-      res=await db.from("students").insert(payload).select().single();
+      const fallback={...payload};
+      delete fallback.fees_expected;fallback.fee_expected=fees;
+      delete fallback.passport_url;
+      res=await db.from("students").insert(fallback).select().single();
     }
     error=res.error;
   }
@@ -1671,6 +1743,10 @@ function printReportCard(a){
     ? '<img src="'+sch.badge_url+'" alt="School Badge" style="height:76px;width:76px;object-fit:contain;margin:0 auto 8px;display:block">'
     : '';
 
+  const passportHtml = s?.passport_url
+    ? '<img src="'+s.passport_url+'" alt="Student Passport" style="width:76px;height:88px;object-fit:cover;border:1px solid #334155;border-radius:6px;flex-shrink:0">'
+    : '';
+
   const templateBgStyle = (sch?.report_template_url && sch.report_template_url.startsWith("data:image"))
     ? 'background-image:url(\''+sch.report_template_url+'\');background-size:100% 100%;background-repeat:no-repeat;'
     : 'background:#ffffff;';
@@ -1688,12 +1764,13 @@ function printReportCard(a){
     '<style>body{font-family:Arial,sans-serif;padding:24px;margin:0}' +
     '.card{max-width:740px;min-height:920px;margin:auto;border:2px solid #0f172a;padding:24px;border-radius:8px;box-sizing:border-box;'+templateBgStyle+'}' +
     '.overlay{background:rgba(255,255,255,0.9);padding:18px;border-radius:6px}' +
+    '.student-meta{display:flex;justify-content:space-between;align-items:center;gap:16px}' +
     'h2{text-align:center;margin:0}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{padding:10px;border:1px solid #334155;text-align:left;font-size:13px}th{background:#f8fafc}.rem{background:#f8fafc;padding:12px;border:1px solid #cbd5e1;border-radius:6px;margin-top:12px}' +
     '@media print{body{padding:0}.card{border:none;max-width:100%;min-height:100vh}}</style></head><body>' +
     '<div class="card"><div class="overlay">' +
     badgeHtml +
     '<h2>'+esc(sch?.name||"School")+'</h2><p style="text-align:center"><b>OFFICIAL TERMLY ACADEMIC REPORT CARD</b><br>'+esc(a.term)+'</p><hr>' +
-    '<p><b>Admission:</b> '+esc(s?.admission_no)+' | <b>Student Name:</b> '+esc(s?.full_name)+' | <b>Class:</b> '+esc(s?.class_name)+'</p>' +
+    '<div class="student-meta"><p style="margin:0"><b>Admission:</b> '+esc(s?.admission_no)+'<br><b>Student Name:</b> '+esc(s?.full_name)+'<br><b>Class:</b> '+esc(s?.class_name)+'</p>'+passportHtml+'</div>' +
     '<table><thead><tr><th>Subject</th><th>Score (100)</th><th>Grade / Remarks</th></tr></thead><tbody>'+rowsHtml+'<tr><td><b>Total Score / Average</b></td><td colspan="2"><b>'+tot+' (Average: '+avg+'%)</b></td></tr></tbody></table>' +
     '<div class="rem"><p><b>Class Teacher Remarks:</b> '+esc(a.teacher_remarks||"None")+'</p><p><b>Headteacher Remarks:</b> '+esc(a.head_remarks||"None")+'</p></div>' +
     '<p style="margin-top:25px">Headteacher Signature: ______________________ Stamp: ______________________</p>' +
