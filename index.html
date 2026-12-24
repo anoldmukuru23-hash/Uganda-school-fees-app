@@ -734,6 +734,24 @@ const $=id=>document.getElementById(id);
 const money=n=>"UGX "+Number(n||0).toLocaleString("en-UG");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+function getTemplateLayout(schoolId) {
+  try {
+    const raw = localStorage.getItem("ussm_tpl_layout_" + schoolId);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      top: Number(parsed.top ?? 24),
+      left: Number(parsed.left ?? 6),
+      width: Number(parsed.width ?? 88),
+      fontSize: Number(parsed.fontSize ?? 10.5),
+      photoTop: Number(parsed.photoTop ?? 11),
+      photoLeft: Number(parsed.photoLeft ?? 78),
+      showZeroRows: Boolean(parsed.showZeroRows ?? false)
+    };
+  } catch {
+    return { top: 24, left: 6, width: 88, fontSize: 10.5, photoTop: 11, photoLeft: 78, showZeroRows: false };
+  }
+}
+
 async function readFileAsDataURL(file, { maxWidth = 1200, quality = 0.78, maxBytes = 1500000 } = {}) {
   if (!file) return null;
 
@@ -773,6 +791,16 @@ async function readFileAsDataURL(file, { maxWidth = 1200, quality = 0.78, maxByt
   const outputType = file.type === "image/png" ? "image/png" : "image/jpeg";
   return canvas.toDataURL(outputType, quality);
 }
+
+$("studentPassport")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  const img = $("passportPreview");
+  if (!file || !img) return;
+  try {
+    img.src = await readFileAsDataURL(file, { maxWidth: 360, quality: 0.82 });
+    img.classList.remove("hidden");
+  } catch {}
+});
 
 function readableDate(val){
   if(!val)return "—";
@@ -1482,6 +1510,10 @@ function printReceipt(p){
     ? '<img src="'+sch.badge_url+'" alt="School Badge" style="height:64px;width:64px;object-fit:contain;margin:0 auto 6px;display:block">'
     : '';
 
+  const watermarkHtml = sch?.badge_url
+    ? '<img src="'+sch.badge_url+'" alt="" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:62%;max-height:62%;object-fit:contain;opacity:0.08;pointer-events:none;z-index:0">'
+    : '';
+
   const templateBgStyle = (sch?.report_template_url && sch.report_template_url.startsWith("data:image"))
     ? 'background-image:url(\''+sch.report_template_url+'\');background-size:100% 100%;background-repeat:no-repeat;'
     : 'background:#ffffff;';
@@ -1489,11 +1521,12 @@ function printReceipt(p){
   const w=window.open("","_blank");
   w.document.write(
     '<!doctype html><html><head><title>Receipt</title>' +
-    '<style>body{font-family:Arial,sans-serif;padding:24px;margin:0}' +
-    '.box{max-width:620px;margin:auto;border:2px solid #0f172a;padding:24px;border-radius:8px;'+templateBgStyle+'}' +
-    '.overlay{background:rgba(255,255,255,0.92);padding:18px;border-radius:6px}' +
+    '<style>body{font-family:Arial,sans-serif;padding:24px;margin:0;position:relative}' +
+    '.box{position:relative;max-width:620px;margin:auto;border:2px solid #0f172a;padding:24px;border-radius:8px;'+templateBgStyle+'}' +
+    '.overlay{position:relative;z-index:1;background:rgba(255,255,255,0.9);padding:18px;border-radius:6px}' +
     'h2{text-align:center;margin:0}table{width:100%;border-collapse:collapse;margin:20px 0}td{padding:10px;border-bottom:1px solid #cbd5e1}' +
     '@media print{body{padding:0}.box{border:none;max-width:100%}}</style></head><body>' +
+    watermarkHtml +
     '<div class="box"><div class="overlay">' +
     badgeHtml +
     '<h2>'+esc(sch?.name||"School")+'</h2><p style="text-align:center">OFFICIAL FEES RECEIPT</p><hr>' +
@@ -1735,46 +1768,99 @@ function printReportCard(a){
   const s=students.find(x=>String(x.id)===String(a.student_id));
   const sch=schools.find(x=>x.id===currentSchoolId);
   const scores = a.scores || {};
-  const subKeys = Object.keys(scores);
+  const layout = getTemplateLayout(currentSchoolId);
+
+  const entries = customSubjects
+    .map(sub => ({ name: sub.name, score: scores[sub.id] }))
+    .filter(row => row.score !== undefined && (layout.showZeroRows || Number(row.score) > 0));
+
+  const subKeys = Object.keys(scores).filter(k => scores[k] !== undefined);
   const tot = subKeys.reduce((acc,k)=>acc+Number(scores[k]||0),0);
-  const avg = subKeys.length ? (tot / subKeys.length).toFixed(1) : 0;
+  const avg = subKeys.length ? (tot / subKeys.length).toFixed(1) : "0.0";
 
-  const badgeHtml = sch?.badge_url
-    ? '<img src="'+sch.badge_url+'" alt="School Badge" style="height:76px;width:76px;object-fit:contain;margin:0 auto 8px;display:block">'
+  const hasImageTemplate = Boolean(sch?.report_template_url && sch.report_template_url.startsWith("data:image"));
+  const isPdfTemplate = Boolean(sch?.report_template_url && sch.report_template_url.startsWith("data:application/pdf"));
+
+  const rowsHtml = entries.length
+    ? entries.map(row => {
+        const n = Number(row.score || 0);
+        const grade = n >= 75 ? "D" : n >= 50 ? "C" : n >= 35 ? "P" : "F";
+        return '<tr><td>'+esc(row.name)+'</td><td style="text-align:center">'+n+'</td><td style="text-align:center">'+grade+'</td></tr>';
+      }).join("")
+    : '<tr><td colspan="3" style="text-align:center;color:#475569">No non-zero marks recorded yet.</td></tr>';
+
+  const watermarkHtml = sch?.badge_url
+    ? '<img class="watermark-img" src="'+sch.badge_url+'" alt="">'
     : '';
 
-  const passportHtml = s?.passport_url
-    ? '<img src="'+s.passport_url+'" alt="Student Passport" style="width:76px;height:88px;object-fit:cover;border:1px solid #334155;border-radius:6px;flex-shrink:0">'
+  const fallbackHeaderHtml = (!hasImageTemplate && !isPdfTemplate)
+    ? '<div style="text-align:center;margin-bottom:6px">' +
+      (sch?.badge_url ? '<img src="'+sch.badge_url+'" style="height:48px;object-fit:contain;vertical-align:middle;margin-right:8px">' : '') +
+      '<b style="font-size:15px">'+esc(sch?.name||"School")+'</b> — '+esc(a.term||"")+'</div>'
     : '';
 
-  const templateBgStyle = (sch?.report_template_url && sch.report_template_url.startsWith("data:image"))
-    ? 'background-image:url(\''+sch.report_template_url+'\');background-size:100% 100%;background-repeat:no-repeat;'
-    : 'background:#ffffff;';
-
-  const rowsHtml = customSubjects.map(sub => {
-    const score = scores[sub.id];
-    if(score === undefined) return "";
-    const grade = score>=75?'Distinction':score>=50?'Credit':score>=35?'Pass':'Fail';
-    return '<tr><td>'+esc(sub.name)+'</td><td>'+score+'</td><td>'+grade+'</td></tr>';
-  }).join("");
+  const serializedSubjects = JSON.stringify(customSubjects).replace(/</g, "\\u003c");
+  const serializedScores = JSON.stringify(scores).replace(/</g, "\\u003c");
 
   const w=window.open("","_blank");
   w.document.write(
-    '<!doctype html><html><head><title>Report Card</title>' +
-    '<style>body{font-family:Arial,sans-serif;padding:24px;margin:0}' +
-    '.card{max-width:740px;min-height:920px;margin:auto;border:2px solid #0f172a;padding:24px;border-radius:8px;box-sizing:border-box;'+templateBgStyle+'}' +
-    '.overlay{background:rgba(255,255,255,0.9);padding:18px;border-radius:6px}' +
-    '.student-meta{display:flex;justify-content:space-between;align-items:center;gap:16px}' +
-    'h2{text-align:center;margin:0}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{padding:10px;border:1px solid #334155;text-align:left;font-size:13px}th{background:#f8fafc}.rem{background:#f8fafc;padding:12px;border:1px solid #cbd5e1;border-radius:6px;margin-top:12px}' +
-    '@media print{body{padding:0}.card{border:none;max-width:100%;min-height:100vh}}</style></head><body>' +
-    '<div class="card"><div class="overlay">' +
-    badgeHtml +
-    '<h2>'+esc(sch?.name||"School")+'</h2><p style="text-align:center"><b>OFFICIAL TERMLY ACADEMIC REPORT CARD</b><br>'+esc(a.term)+'</p><hr>' +
-    '<div class="student-meta"><p style="margin:0"><b>Admission:</b> '+esc(s?.admission_no)+'<br><b>Student Name:</b> '+esc(s?.full_name)+'<br><b>Class:</b> '+esc(s?.class_name)+'</p>'+passportHtml+'</div>' +
-    '<table><thead><tr><th>Subject</th><th>Score (100)</th><th>Grade / Remarks</th></tr></thead><tbody>'+rowsHtml+'<tr><td><b>Total Score / Average</b></td><td colspan="2"><b>'+tot+' (Average: '+avg+'%)</b></td></tr></tbody></table>' +
-    '<div class="rem"><p><b>Class Teacher Remarks:</b> '+esc(a.teacher_remarks||"None")+'</p><p><b>Headteacher Remarks:</b> '+esc(a.head_remarks||"None")+'</p></div>' +
-    '<p style="margin-top:25px">Headteacher Signature: ______________________ Stamp: ______________________</p>' +
-    '</div></div><script>window.onload=()=>window.print()<\/script></body></html>'
+    '<!doctype html><html><head><meta charset="UTF-8"><title>Report Card - '+esc(s?.full_name||"Student")+'</title>' +
+    '<style>' +
+    '@page{size:A4 portrait;margin:0}' +
+    'body{margin:0;background:#0f172a;font-family:Arial,sans-serif}' +
+    '.toolbar{position:sticky;top:0;z-index:50;background:#0f172a;color:#fff;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid #334155;font-size:11px}' +
+    '.toolbar label{display:inline-flex;align-items:center;gap:3px}' +
+    '.toolbar input[type=number]{width:52px;padding:3px;border-radius:4px;border:0}' +
+    '.toolbar button{padding:5px 9px;border:0;border-radius:5px;font-weight:700;cursor:pointer;background:#2563eb;color:#fff;font-size:11px}' +
+    '.toolbar button.sec{background:#475569}' +
+    '.sheet-wrap{padding:10px;display:flex;justify-content:center}' +
+    '.sheet{position:relative;width:210mm;height:297mm;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);overflow:hidden;page-break-inside:avoid}' +
+    '.tpl-img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:1}' +
+    '.watermark-img{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:66%;height:66%;object-fit:contain;opacity:0.11;pointer-events:none;z-index:2}' +
+    '.passport-abs{position:absolute;top:'+layout.photoTop+'%;left:'+layout.photoLeft+'%;width:22mm;height:26mm;object-fit:cover;border:1.5px solid #0f172a;background:#fff;z-index:4;border-radius:3px}' +
+    '.overlay-zone{position:absolute;top:'+layout.top+'%;left:'+layout.left+'%;width:'+layout.width+'%;z-index:3;font-size:'+layout.fontSize+'px;color:#0f172a;background:rgba(255,255,255,'+(hasImageTemplate?'0.78':'0.92')+');padding:5px 7px;border-radius:4px;max-height:72%;overflow:hidden}' +
+    '.meta-line{display:flex;flex-wrap:wrap;gap:8px;font-weight:700;margin-bottom:4px}' +
+    'table{width:100%;border-collapse:collapse}' +
+    'th,td{border:1px solid #0f172a;padding:2px 5px}' +
+    'th{background:rgba(241,245,249,0.92)}' +
+    '.remarks{margin-top:4px;line-height:1.25}' +
+    '@media print{.toolbar{display:none!important}.sheet-wrap{padding:0}.sheet{box-shadow:none;width:210mm;height:297mm;page-break-after:avoid;break-after:avoid}}' +
+    '</style></head><body>' +
+    '<div class="toolbar">' +
+    '<b>Align:</b>' +
+    '<label>Top% <input id="tTop" type="number" value="'+layout.top+'" oninput="applyLayout()"></label>' +
+    '<label>Left% <input id="tLeft" type="number" value="'+layout.left+'" oninput="applyLayout()"></label>' +
+    '<label>W% <input id="tWidth" type="number" value="'+layout.width+'" oninput="applyLayout()"></label>' +
+    '<label>Font <input id="tFont" type="number" value="'+layout.fontSize+'" oninput="applyLayout()"></label>' +
+    '<label>PhotoT% <input id="pTop" type="number" value="'+layout.photoTop+'" oninput="applyLayout()"></label>' +
+    '<label>PhotoL% <input id="pLeft" type="number" value="'+layout.photoLeft+'" oninput="applyLayout()"></label>' +
+    '<label><input id="showZero" type="checkbox" '+(layout.showZeroRows?'checked':'')+' onchange="rerenderRows()"> All subjects</label>' +
+    '<button onclick="saveLayout()">Save</button>' +
+    '<button class="sec" onclick="window.print()">Print</button>' +
+    '</div>' +
+    '<div class="sheet-wrap"><div class="sheet" id="sheet">' +
+    (hasImageTemplate ? '<img class="tpl-img" src="'+sch.report_template_url+'" alt="Template">' : '') +
+    (isPdfTemplate ? '<embed src="'+sch.report_template_url+'" type="application/pdf" style="width:100%;height:297mm">' : '') +
+    watermarkHtml +
+    (s?.passport_url ? '<img id="passportImg" class="passport-abs" src="'+s.passport_url+'" alt="Passport">' : '') +
+    '<div class="overlay-zone" id="overlayZone">' +
+    fallbackHeaderHtml +
+    '<div class="meta-line"><span>Name: '+esc(s?.full_name||"")+'</span><span>Adm: '+esc(s?.admission_no||"")+'</span><span>Class: '+esc(s?.class_name||"")+'</span><span>Term: '+esc(a.term||"")+'</span></div>' +
+    '<table><thead><tr><th>Subject</th><th style="width:62px">Score</th><th style="width:55px">Grade</th></tr></thead>' +
+    '<tbody id="marksTbody">'+rowsHtml+'</tbody>' +
+    '<tfoot><tr><td><b>Total / Average</b></td><td style="text-align:center"><b>'+tot+'</b></td><td style="text-align:center"><b>'+avg+'%</b></td></tr></tfoot></table>' +
+    '<div class="remarks"><div><b>Class Teacher:</b> '+esc(a.teacher_remarks||"—")+'</div><div><b>Headteacher:</b> '+esc(a.head_remarks||"—")+'</div></div>' +
+    '</div></div></div>' +
+    '<script>' +
+    'const key="ussm_tpl_layout_'+esc(currentSchoolId||"default")+'";' +
+    'const subs='+serializedSubjects+';' +
+    'const scores='+serializedScores+';' +
+    'function escHtml(v){return String(v??"").replace(/[&<>"\']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",\'"\':"&quot;","\'":"&#39;"}[c]));}' +
+    'function getVals(){return{top:Number(document.getElementById("tTop").value||24),left:Number(document.getElementById("tLeft").value||6),width:Number(document.getElementById("tWidth").value||88),fontSize:Number(document.getElementById("tFont").value||10.5),photoTop:Number(document.getElementById("pTop").value||11),photoLeft:Number(document.getElementById("pLeft").value||78),showZeroRows:document.getElementById("showZero").checked};}' +
+    'function applyLayout(){const v=getVals();const z=document.getElementById("overlayZone");z.style.top=v.top+"%";z.style.left=v.left+"%";z.style.width=v.width+"%";z.style.fontSize=v.fontSize+"px";const p=document.getElementById("passportImg");if(p){p.style.top=v.photoTop+"%";p.style.left=v.photoLeft+"%";}}' +
+    'function rerenderRows(){const v=getVals();const rows=subs.map(sub=>({name:sub.name,score:scores[sub.id]})).filter(r=>r.score!==undefined&&(v.showZeroRows||Number(r.score)>0));const tb=document.getElementById("marksTbody");if(!rows.length){tb.innerHTML="<tr><td colspan=3 style=text-align:center>No non-zero marks recorded yet.</td></tr>";return;}tb.innerHTML=rows.map(r=>{const n=Number(r.score||0);const g=n>=75?"D":n>=50?"C":n>=35?"P":"F";return "<tr><td>"+escHtml(r.name)+"</td><td style=text-align:center>"+n+"</td><td style=text-align:center>"+g+"</td></tr>";}).join("");}' +
+    'function saveLayout(){localStorage.setItem(key,JSON.stringify(getVals()));alert("Template alignment saved for this school.");}' +
+    '<\/script></body></html>'
   );
   w.document.close();
 }
