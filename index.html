@@ -1750,7 +1750,7 @@ async function saveAcademics(){
   await refreshAll();
   message("acadMessage","Academic report saved successfully!");
   alert("✅ Academic report saved successfully!");
-  if(confirm("Print official report card?"))printReportCard(savedData);
+  if(confirm("Download 1-page Word report card?"))printReportCard(savedData);
 }
 
 function renderAcademicsTable(){
@@ -1758,28 +1758,39 @@ function renderAcademicsTable(){
     const s=students.find(x=>String(x.id)===String(a.student_id));
     const scores = a.scores || {};
     const subCount = Object.keys(scores).length;
-    const tot = Object.values(scores).reduce((a,b)=>a+Number(b||0),0);
-    return '<tr><td>'+esc(a.term)+'</td><td style="font-weight:600">'+esc(s?.full_name||"Unknown")+'</td><td>'+esc(s?.class_name||"—")+'</td><td>'+subCount+' Subjects</td><td><b>'+tot+'</b></td><td><div class="actions"><button class="secondary" onclick="printReportCardById(\''+a.id+'\')">Report Card</button><button class="danger" onclick="deleteAcademics(\''+a.id+'\')">Delete</button></div></td></tr>';
+    const tot = Object.values(scores).reduce((acc,b)=>acc+Number(b||0),0);
+    return '<tr><td>'+esc(a.term)+'</td><td style="font-weight:600">'+esc(s?.full_name||"Unknown")+'</td><td>'+esc(s?.class_name||"—")+'</td><td>'+subCount+' Subjects</td><td><b>'+tot+'</b></td><td><div class="actions"><button class="secondary" onclick="printReportCardById(\''+a.id+'\')">Word Report</button><button class="danger" onclick="deleteAcademics(\''+a.id+'\')">Delete</button></div></td></tr>';
   }).join("")||'<tr><td colspan="6">No academic reports recorded for this term.</td></tr>';
 }
 
 function printReportCardById(id){const a=academics.find(x=>String(x.id)===String(id));if(a)printReportCard(a);}
 function printReportCard(a){
+  if(!a)return;
   const s=students.find(x=>String(x.id)===String(a.student_id));
   const sch=schools.find(x=>x.id===currentSchoolId);
-  const scores = a.scores || {};
+  const scores = (a && typeof a.scores === "object" && a.scores) ? a.scores : {};
   const layout = getTemplateLayout(currentSchoolId);
 
-  const entries = customSubjects
-    .map(sub => ({ name: sub.name, score: scores[sub.id] }))
-    .filter(row => row.score !== undefined && (layout.showZeroRows || Number(row.score) > 0));
+  const normKey = k => String(k || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const scoreMap = {};
+  Object.keys(scores).forEach(k => { scoreMap[normKey(k)] = scores[k]; });
 
-  const subKeys = Object.keys(scores).filter(k => scores[k] !== undefined);
+  const entries = customSubjects
+    .map(sub => {
+      const raw = scores[sub.id] !== undefined
+        ? scores[sub.id]
+        : (scoreMap[normKey(sub.id)] !== undefined ? scoreMap[normKey(sub.id)] : scoreMap[normKey(sub.name)]);
+      return { name: sub.name, score: raw };
+    })
+    .filter(row => row.score !== undefined && row.score !== null && row.score !== "" && (layout.showZeroRows || Number(row.score) > 0));
+
+  const subKeys = Object.keys(scores).filter(k => scores[k] !== undefined && scores[k] !== null && scores[k] !== "");
   const tot = subKeys.reduce((acc,k)=>acc+Number(scores[k]||0),0);
   const avg = subKeys.length ? (tot / subKeys.length).toFixed(1) : "0.0";
 
   const hasImageTemplate = Boolean(sch?.report_template_url && sch.report_template_url.startsWith("data:image"));
-  const isPdfTemplate = Boolean(sch?.report_template_url && sch.report_template_url.startsWith("data:application/pdf"));
+  const hasBadge = Boolean(sch?.badge_url && (sch.badge_url.startsWith("data:image/") || /^https?:\/\//i.test(sch.badge_url)));
+  const hasPassport = Boolean(s?.passport_url && (s.passport_url.startsWith("data:image/") || /^https?:\/\//i.test(s.passport_url)));
 
   const rowsHtml = entries.length
     ? entries.map(row => {
@@ -1789,80 +1800,63 @@ function printReportCard(a){
       }).join("")
     : '<tr><td colspan="3" style="text-align:center;color:#475569">No non-zero marks recorded yet.</td></tr>';
 
-  const watermarkHtml = sch?.badge_url
-    ? '<img class="watermark-img" src="'+sch.badge_url+'" alt="">'
-    : '';
+  const padTopPt = Math.max(10, Math.round((layout.top / 100) * 842));
+  const padLeftPt = Math.max(12, Math.round((layout.left / 100) * 595));
+  const fontPt = Math.max(8, Math.min(12, Math.round(layout.fontSize * 0.85)));
 
-  const fallbackHeaderHtml = (!hasImageTemplate && !isPdfTemplate)
-    ? '<div style="text-align:center;margin-bottom:6px">' +
-      (sch?.badge_url ? '<img src="'+sch.badge_url+'" style="height:48px;object-fit:contain;vertical-align:middle;margin-right:8px">' : '') +
-      '<b style="font-size:15px">'+esc(sch?.name||"School")+'</b> — '+esc(a.term||"")+'</div>'
-    : '';
-
-  const serializedSubjects = JSON.stringify(customSubjects).replace(/</g, "\\u003c");
-  const serializedScores = JSON.stringify(scores).replace(/</g, "\\u003c");
-
-  const w=window.open("","_blank");
-  w.document.write(
-    '<!doctype html><html><head><meta charset="UTF-8"><title>Report Card - '+esc(s?.full_name||"Student")+'</title>' +
+  const docHtml =
+    '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
+    '<head><meta charset="utf-8"><title>Report Card - '+esc(s?.full_name||"Student")+'</title>' +
     '<style>' +
-    '@page{size:A4 portrait;margin:0}' +
-    'body{margin:0;background:#0f172a;font-family:Arial,sans-serif}' +
-    '.toolbar{position:sticky;top:0;z-index:50;background:#0f172a;color:#fff;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid #334155;font-size:11px}' +
-    '.toolbar label{display:inline-flex;align-items:center;gap:3px}' +
-    '.toolbar input[type=number]{width:52px;padding:3px;border-radius:4px;border:0}' +
-    '.toolbar button{padding:5px 9px;border:0;border-radius:5px;font-weight:700;cursor:pointer;background:#2563eb;color:#fff;font-size:11px}' +
-    '.toolbar button.sec{background:#475569}' +
-    '.sheet-wrap{padding:10px;display:flex;justify-content:center}' +
-    '.sheet{position:relative;width:210mm;height:297mm;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);overflow:hidden;page-break-inside:avoid}' +
-    '.tpl-img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:1}' +
-    '.watermark-img{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:66%;height:66%;object-fit:contain;opacity:0.11;pointer-events:none;z-index:2}' +
-    '.passport-abs{position:absolute;top:'+layout.photoTop+'%;left:'+layout.photoLeft+'%;width:22mm;height:26mm;object-fit:cover;border:1.5px solid #0f172a;background:#fff;z-index:4;border-radius:3px}' +
-    '.overlay-zone{position:absolute;top:'+layout.top+'%;left:'+layout.left+'%;width:'+layout.width+'%;z-index:3;font-size:'+layout.fontSize+'px;color:#0f172a;background:rgba(255,255,255,'+(hasImageTemplate?'0.78':'0.92')+');padding:5px 7px;border-radius:4px;max-height:72%;overflow:hidden}' +
-    '.meta-line{display:flex;flex-wrap:wrap;gap:8px;font-weight:700;margin-bottom:4px}' +
-    'table{width:100%;border-collapse:collapse}' +
-    'th,td{border:1px solid #0f172a;padding:2px 5px}' +
-    'th{background:rgba(241,245,249,0.92)}' +
-    '.remarks{margin-top:4px;line-height:1.25}' +
-    '@media print{.toolbar{display:none!important}.sheet-wrap{padding:0}.sheet{box-shadow:none;width:210mm;height:297mm;page-break-after:avoid;break-after:avoid}}' +
+    '@page{size:A4 portrait;margin:0.25in;mso-page-orientation:portrait}' +
+    'body{font-family:Arial,sans-serif;color:#0f172a;margin:0;padding:0;font-size:'+fontPt+'pt}' +
+    '.page-wrap{position:relative;width:100%;padding:'+Math.min(48,Math.round(padTopPt*0.35))+'pt '+Math.min(28,Math.round(padLeftPt*0.4))+'pt 10pt 10pt;page-break-inside:avoid}' +
+    '.tpl-bg{position:fixed;top:0;left:0;width:100%;height:100%;z-index:-1;opacity:0.2}' +
+    '.hdr-tbl{width:100%;border-collapse:collapse;border-bottom:1.5px solid #0f172a;margin-bottom:6px}' +
+    '.hdr-tbl td{border:none;vertical-align:middle;padding:3px}' +
+    '.meta-tbl{width:100%;border-collapse:collapse;margin-bottom:6px;font-size:'+(fontPt-0.5)+'pt}' +
+    '.meta-tbl td{border:1px solid #334155;padding:3px 6px;background:rgba(255,255,255,0.92)}' +
+    '.marks-tbl{width:100%;border-collapse:collapse;font-size:'+(fontPt-1)+'pt;margin-bottom:6px}' +
+    '.marks-tbl th,.marks-tbl td{border:1px solid #334155;padding:2.5px 5px;background:rgba(255,255,255,0.92)}' +
+    '.marks-tbl th{background:#e2e8f0;text-align:left}' +
+    '.remarks-box{border:1px solid #334155;padding:5px 7px;margin-bottom:6px;font-size:'+(fontPt-0.5)+'pt;background:rgba(255,255,255,0.94)}' +
+    '.sig-tbl{width:100%;border-collapse:collapse;margin-top:8px;font-size:'+(fontPt-0.5)+'pt}' +
+    '.sig-tbl td{border:none;padding-top:10px}' +
     '</style></head><body>' +
-    '<div class="toolbar">' +
-    '<b>Align:</b>' +
-    '<label>Top% <input id="tTop" type="number" value="'+layout.top+'" oninput="applyLayout()"></label>' +
-    '<label>Left% <input id="tLeft" type="number" value="'+layout.left+'" oninput="applyLayout()"></label>' +
-    '<label>W% <input id="tWidth" type="number" value="'+layout.width+'" oninput="applyLayout()"></label>' +
-    '<label>Font <input id="tFont" type="number" value="'+layout.fontSize+'" oninput="applyLayout()"></label>' +
-    '<label>PhotoT% <input id="pTop" type="number" value="'+layout.photoTop+'" oninput="applyLayout()"></label>' +
-    '<label>PhotoL% <input id="pLeft" type="number" value="'+layout.photoLeft+'" oninput="applyLayout()"></label>' +
-    '<label><input id="showZero" type="checkbox" '+(layout.showZeroRows?'checked':'')+' onchange="rerenderRows()"> All subjects</label>' +
-    '<button onclick="saveLayout()">Save</button>' +
-    '<button class="sec" onclick="window.print()">Print</button>' +
-    '</div>' +
-    '<div class="sheet-wrap"><div class="sheet" id="sheet">' +
-    (hasImageTemplate ? '<img class="tpl-img" src="'+sch.report_template_url+'" alt="Template">' : '') +
-    (isPdfTemplate ? '<embed src="'+sch.report_template_url+'" type="application/pdf" style="width:100%;height:297mm">' : '') +
-    watermarkHtml +
-    (s?.passport_url ? '<img id="passportImg" class="passport-abs" src="'+s.passport_url+'" alt="Passport">' : '') +
-    '<div class="overlay-zone" id="overlayZone">' +
-    fallbackHeaderHtml +
-    '<div class="meta-line"><span>Name: '+esc(s?.full_name||"")+'</span><span>Adm: '+esc(s?.admission_no||"")+'</span><span>Class: '+esc(s?.class_name||"")+'</span><span>Term: '+esc(a.term||"")+'</span></div>' +
-    '<table><thead><tr><th>Subject</th><th style="width:62px">Score</th><th style="width:55px">Grade</th></tr></thead>' +
-    '<tbody id="marksTbody">'+rowsHtml+'</tbody>' +
-    '<tfoot><tr><td><b>Total / Average</b></td><td style="text-align:center"><b>'+tot+'</b></td><td style="text-align:center"><b>'+avg+'%</b></td></tr></tfoot></table>' +
-    '<div class="remarks"><div><b>Class Teacher:</b> '+esc(a.teacher_remarks||"—")+'</div><div><b>Headteacher:</b> '+esc(a.head_remarks||"—")+'</div></div>' +
-    '</div></div></div>' +
-    '<script>' +
-    'const key="ussm_tpl_layout_'+esc(currentSchoolId||"default")+'";' +
-    'const subs='+serializedSubjects+';' +
-    'const scores='+serializedScores+';' +
-    'function escHtml(v){return String(v??"").replace(/[&<>"\']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",\'"\':"&quot;","\'":"&#39;"}[c]));}' +
-    'function getVals(){return{top:Number(document.getElementById("tTop").value||24),left:Number(document.getElementById("tLeft").value||6),width:Number(document.getElementById("tWidth").value||88),fontSize:Number(document.getElementById("tFont").value||10.5),photoTop:Number(document.getElementById("pTop").value||11),photoLeft:Number(document.getElementById("pLeft").value||78),showZeroRows:document.getElementById("showZero").checked};}' +
-    'function applyLayout(){const v=getVals();const z=document.getElementById("overlayZone");z.style.top=v.top+"%";z.style.left=v.left+"%";z.style.width=v.width+"%";z.style.fontSize=v.fontSize+"px";const p=document.getElementById("passportImg");if(p){p.style.top=v.photoTop+"%";p.style.left=v.photoLeft+"%";}}' +
-    'function rerenderRows(){const v=getVals();const rows=subs.map(sub=>({name:sub.name,score:scores[sub.id]})).filter(r=>r.score!==undefined&&(v.showZeroRows||Number(r.score)>0));const tb=document.getElementById("marksTbody");if(!rows.length){tb.innerHTML="<tr><td colspan=3 style=text-align:center>No non-zero marks recorded yet.</td></tr>";return;}tb.innerHTML=rows.map(r=>{const n=Number(r.score||0);const g=n>=75?"D":n>=50?"C":n>=35?"P":"F";return "<tr><td>"+escHtml(r.name)+"</td><td style=text-align:center>"+n+"</td><td style=text-align:center>"+g+"</td></tr>";}).join("");}' +
-    'function saveLayout(){localStorage.setItem(key,JSON.stringify(getVals()));alert("Template alignment saved for this school.");}' +
-    '<\/script></body></html>'
-  );
-  w.document.close();
+    (hasImageTemplate ? '<img class="tpl-bg" src="'+esc(sch.report_template_url)+'" alt="Template">' : '') +
+    '<div class="page-wrap">' +
+      '<table class="hdr-tbl"><tr>' +
+        '<td style="width:58px">'+(hasBadge?'<img src="'+esc(sch.badge_url)+'" width="50" height="50" alt="Badge">':'')+'</td>' +
+        '<td style="text-align:center"><div style="font-size:13pt;font-weight:700">'+esc(sch?.name||"School")+'</div><div style="font-size:9.5pt;font-weight:600">OFFICIAL REPORT CARD — '+esc(a.term||currentTerm)+'</div></td>' +
+        '<td style="width:66px;text-align:right">'+(hasPassport?'<img src="'+esc(s.passport_url)+'" width="58" height="66" alt="Passport">':'')+'</td>' +
+      '</tr></table>' +
+      '<table class="meta-tbl">' +
+        '<tr><td><b>Name:</b> '+esc(s?.full_name||"")+'</td><td><b>Adm No:</b> '+esc(s?.admission_no||"")+'</td></tr>' +
+        '<tr><td><b>Class:</b> '+esc(s?.class_name||"")+'</td><td><b>Term:</b> '+esc(a.term||currentTerm)+'</td></tr>' +
+      '</table>' +
+      '<table class="marks-tbl">' +
+        '<thead><tr><th>Subject</th><th style="width:62px;text-align:center">Score</th><th style="width:55px;text-align:center">Grade</th></tr></thead>' +
+        '<tbody>'+rowsHtml+'</tbody>' +
+        '<tfoot><tr><td><b>Total / Average</b></td><td style="text-align:center"><b>'+tot+'</b></td><td style="text-align:center"><b>'+avg+'%</b></td></tr></tfoot>' +
+      '</table>' +
+      '<div class="remarks-box">' +
+        '<div><b>Class Teacher:</b> '+esc(a.teacher_remarks||"—")+'</div>' +
+        '<div><b>Headteacher:</b> '+esc(a.head_remarks||"—")+'</div>' +
+      '</div>' +
+      '<table class="sig-tbl"><tr><td>Headteacher Signature: ________________</td><td style="text-align:right">Official Stamp: ________________</td></tr></table>' +
+    '</div></body></html>';
+
+  const blob = new Blob(["\ufeff" + docHtml], { type: "application/msword;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const safeName = String(s?.full_name || "student").replace(/[^a-z0-9_-]/gi, "_");
+  const safeTerm = String(a.term || currentTerm).replace(/[^a-z0-9_-]/gi, "_");
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = safeName + "_" + safeTerm + "_Report.doc";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 async function deleteAcademics(id){
@@ -1879,46 +1873,4 @@ function exportCSV(type){
     students.forEach(s=>rows.push([s.admission_no,s.full_name,s.education_level||"O-Level",s.class_name,s.dob||"",s.gender||"",s.residence||"",s.subject_combination||"",expected(s),paid(s.id),balance(s),s.parent_email||"",s.status||"Active"]));
   }else if(type==="payments"){
     rows=[["Date","Receipt","Student","Class","Amount","Method","Reference"]];
-    payments.forEach(p=>{const s=students.find(x=>String(x.id)===String(p.student_id));rows.push([readableDate(p.paid_at),receiptNo(p),s?.full_name||"",s?.class_name||"",p.amount,p.method,p.reference||""]);});
-  }else if(type==="expenses"){
-    rows=[["Date","Title","Category","Amount","Method"]];
-    expenses.forEach(e=>rows.push([e.date,e.title,e.category,e.amount,e.method]));
-  }else if(type==="staff"){
-    rows=[["Staff No","Name","Position","Monthly Salary","Phone"]];
-    staff.forEach(s=>rows.push([s.staff_no,s.full_name,s.position,s.monthly_salary,s.phone||""]));
-  }else if(type==="academics"){
-    rows=[["Term","Student","Class","Subjects Recorded"]];
-    academics.forEach(a=>{const s=students.find(x=>String(x.id)===String(a.student_id));rows.push([a.term,s?.full_name||"",s?.class_name||"",Object.keys(a.scores||{}).length]);});
-  }
-  const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
-  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");a.href=url;a.download=type+"_export_"+new Date().toISOString().slice(0,10)+".csv";
-  document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
-}
-
-function handleGlobalSearch(q){
-  q=q.toLowerCase();
-  if(!q)return;
-  if(q.includes("s.")||q.includes("class")){showPage("classes");}
-  else if(q.includes("pay")||q.includes("fee")){showPage("payments");}
-  else if(q.includes("staff")||q.includes("teacher")){showPage("staff");}
-  else{showPage("students");$("studentSearch").value=q;renderStudents();}
-}
-
-db.auth.onAuthStateChange((event)=>{
-  if(event==="SIGNED_OUT"){
-    currentUser=null;currentSchoolId=null;
-    $("app").classList.add("hidden");
-    $("loginScreen").classList.remove("hidden");
-  }
-});
-
-(async()=>{
-  const {data}=await db.auth.getSession();
-  if(data.session)await startApp(data.session.user);
-  else $("loginScreen").classList.remove("hidden");
-})();
-</script>
-</body>
-</html>
+    payments.forEach(p=>{const s=students.find(x=>String(x.id)===String(p.student_id));rows.push([readableDate(p.paid_at),receiptNo(p),s?.full_name||"",s?.class_name||"",p.amount
