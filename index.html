@@ -9,7 +9,6 @@
 
 <meta name="description" content="Uganda School Manager helps secondary schools in Uganda manage student records, school fees, payments, staff, payroll, academic marks, reports and school expenses in one system.">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 :root{
   --sidebar-bg:#0f172a;
@@ -214,7 +213,7 @@ label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4
         <input id="newSchoolBadge" type="file" accept="image/*" style="width:170px;padding:4px">
       </div>
       <div style="display:flex;flex-direction:column;font-size:11px">
-        <label style="margin:0">Report Template (Words/Format) *</label>
+        <label style="margin:0">Report Template *</label>
         <input id="newSchoolTemplate" type="file" accept="image/*,.pdf" style="width:185px;padding:4px">
       </div>
       <button onclick="createSchool()">Create School</button>
@@ -735,68 +734,20 @@ const $=id=>document.getElementById(id);
 const money=n=>"UGX "+Number(n||0).toLocaleString("en-UG");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-function getSchoolReportSpec(schoolId) {
+function getSchoolReportSpec(schoolId, schoolName) {
   try {
     const raw = localStorage.getItem("ussm_report_spec_" + schoolId);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveSchoolReportSpec(schoolId, spec) {
-  localStorage.setItem("ussm_report_spec_" + schoolId, JSON.stringify(spec));
-}
-
-function buildDefaultSpecFromText(rawText, schoolName) {
-  const lines = String(rawText || "")
-    .split(/\r?\n/)
-    .map(l => l.trim())
-    .filter(l => l.length > 2);
-
-  const headingLine =
-    lines.find(l => /report\s*card|progressive|terminal|assessment/i.test(l)) ||
-    "OFFICIAL TERMLY ACADEMIC REPORT CARD";
-
-  const detectedSubjects = [];
-  const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const joinedNorm = norm(lines.join(" "));
-
-  customSubjects.forEach(sub => {
-    const baseName = sub.name.replace(/\s*\([^)]*\)\s*$/, "");
-    const token = norm(baseName);
-    if (token.length >= 3 && joinedNorm.includes(token)) {
-      detectedSubjects.push(sub.id);
-    }
-  });
-
-  const hasTeacherComment = lines.some(l => /class\s*teacher|teacher.*comment|remark/i.test(l));
-  const hasHeadComment = lines.some(l => /head\s*teacher|headteacher|principal/i.test(l));
-  const hasFeesBalance = lines.some(l => /fees?\s*balance|balance/i.test(l));
-
+    if (raw) return JSON.parse(raw);
+  } catch {}
   return {
     schoolTitle: schoolName || "School",
-    reportTitle: headingLine.slice(0, 80),
+    reportTitle: "OFFICIAL TERMLY ACADEMIC REPORT CARD",
     columns: ["Subject", "Score (100)", "Grade"],
-    detectedSubjectIds: detectedSubjects,
-    showClassTeacher: hasTeacherComment || true,
-    showHeadTeacher: hasHeadComment || true,
-    showFeesBalance: hasFeesBalance,
-    showZeroRows: false,
-    extractedLines: lines.slice(0, 25)
+    showClassTeacher: true,
+    showHeadTeacher: true,
+    showFeesBalance: false,
+    showZeroRows: false
   };
-}
-
-async function extractTemplateFormat(fileOrDataUrl, schoolName) {
-  if (!window.Tesseract || !fileOrDataUrl) {
-    return buildDefaultSpecFromText("", schoolName);
-  }
-  try {
-    const { data } = await window.Tesseract.recognize(fileOrDataUrl, "eng");
-    return buildDefaultSpecFromText(data?.text || "", schoolName);
-  } catch {
-    return buildDefaultSpecFromText("", schoolName);
-  }
 }
 
 async function readFileAsDataURL(file, { maxWidth = 1200, quality = 0.78, maxBytes = 1500000 } = {}) {
@@ -1126,16 +1077,11 @@ async function createSchool(){
   if(error){message("schoolMessage","Failed to save school uploads: "+error.message,true);return;}
   const memRes = await db.from("school_members").insert({school_id:sch.id,user_id:currentUser.id,role:"admin"});
   if(memRes.error){message("schoolMessage","School saved, but member link failed: "+memRes.error.message,true);return;}
-
-  message("schoolMessage","Extracting words & format from uploaded report template...");
-  const templateSpec = await extractTemplateFormat(report_template_url || templateFile, name);
-  saveSchoolReportSpec(sch.id, templateSpec);
-
   $("newSchoolName").value="";
   $("newSchoolBadge").value="";
   $("newSchoolTemplate").value="";
   await loadSchools();
-  alert("School created and report card words/format extracted (template image will not be placed on report cards).");
+  alert("School created successfully! Report cards will be generated cleanly using your school badge watermark (without placing the template image on the report).");
 }
 
 async function deleteActiveSchool(){
@@ -1227,11 +1173,10 @@ function renderAll(){
       badgeEl.removeAttribute("src");
       badgeEl.classList.add("hidden");
     }
-    const spec = getSchoolReportSpec(sch.id);
     $("schoolInfoTitle").textContent="School: "+sch.name;
-    $("schoolTemplatePreview").innerHTML = spec
-      ? '<span class="pill pill-s2">Format Extracted: '+esc(spec.reportTitle)+' ('+(spec.detectedSubjectIds?.length||0)+' subjects matched)</span>'
-      : (sch.report_template_url ? '<span class="pill pill-s1">Template Stored (Generated Cleanly Without Image)</span>' : '');
+    $("schoolTemplatePreview").innerHTML = sch.report_template_url
+      ? '<span class="pill pill-s2">Template Saved (Report Cards Render Cleanly Without Template Image)</span>'
+      : '';
     $("schoolInfoText").textContent="Connected Administrator Account: "+currentUser?.email;
   }
 }
@@ -1568,6 +1513,9 @@ function printReceipt(p){
     : '';
 
   const w=window.open("","_blank");
+  if(!w){alert("Pop-up blocked. Please allow pop-ups to print.");return;}
+  const closeScript = "<" + "/script>";
+  w.document.open();
   w.document.write(
     '<!doctype html><html><head><title>Receipt</title>' +
     '<style>body{font-family:Arial,sans-serif;padding:24px;margin:0;position:relative;background:#fff}' +
@@ -1584,7 +1532,7 @@ function printReceipt(p){
     '<table><tr><td>Amount Paid</td><td><b>'+money(p.amount)+'</b></td></tr><tr><td>Method</td><td>'+esc(p.method)+'</td></tr>' +
     '<tr><td>Total Paid to Date</td><td>'+money(paid(s?.id))+'</td></tr><tr><td>Remaining Balance</td><td><b>'+money(balance(s))+'</b></td></tr></table>' +
     '<p style="text-align:center;margin-top:30px">Thank you for paying fees!</p>' +
-    '</div></div><script>window.onload=()=>window.print()<\/script></body></html>'
+    '</div></div><script>window.onload=()=>window.print()' + closeScript + '</body></html>'
   );
   w.document.close();
 }
@@ -1738,3 +1686,218 @@ async function saveSubjectMark(){
   const student_id=$("teacherStudentSelect").value;
   const markVal=Number($("teacherMarkInput").value);
   const remarks=$("teacherRemarksInput").value.trim();
+
+  if(!student_id||isNaN(markVal)){message("teacherMarkMessage","Select a student and enter a valid mark.",true);return;}
+
+  let existing=academics.find(a=>String(a.student_id)===String(student_id));
+  let error=null;
+
+  let scoresObj = existing?.scores || {};
+  scoresObj[subjectKey] = markVal;
+
+  let updatePayload = { scores: scoresObj };
+  if(remarks) updatePayload.teacher_remarks = remarks;
+
+  if(existing){
+    const res=await db.from("academics").update(updatePayload).eq("id", existing.id).eq("school_id", currentSchoolId);
+    error=res.error;
+  }else{
+    let newPayload={ school_id: currentSchoolId, student_id, term: currentTerm, scores: scoresObj };
+    if(remarks) newPayload.teacher_remarks=remarks;
+
+    const res=await db.from("academics").insert(newPayload);
+    error=res.error;
+  }
+
+  if(error){message("teacherMarkMessage", error.message, true);return;}
+  $("teacherMarkInput").value="";$("teacherRemarksInput").value="";
+  await refreshAll();
+  message("teacherMarkMessage","Subject mark saved successfully!");
+  alert("✅ Subject mark saved successfully!");
+}
+
+async function saveAcademics(){
+  const student_id=$("acadStudentSelect").value;
+  if(!student_id){message("acadMessage","Select a student.",true);return;}
+
+  let scoresObj = {};
+  customSubjects.forEach(s => {
+    const valInput = Number($("mark_"+s.id)?.value || 0);
+    scoresObj[s.id] = valInput;
+  });
+
+  const teacher_remarks=$("acadTeacherRemarks").value.trim();
+  const head_remarks=$("acadHeadRemarks").value.trim();
+
+  let existing=academics.find(a=>String(a.student_id)===String(student_id));
+  let payload={school_id:currentSchoolId, student_id, term:currentTerm, scores:scoresObj, teacher_remarks, head_remarks};
+  let error=null, savedData=null;
+
+  if(existing){
+    const res=await db.from("academics").update(payload).eq("id",existing.id).eq("school_id",currentSchoolId).select().single();
+    error=res.error; savedData=res.data;
+  }else{
+    const res=await db.from("academics").insert(payload).select().single();
+    error=res.error; savedData=res.data;
+  }
+
+  if(error){message("acadMessage",error.message,true);return;}
+  customSubjects.forEach(s => { if($("mark_"+s.id)) $("mark_"+s.id).value="0"; });
+  $("acadTeacherRemarks").value=""; $("acadHeadRemarks").value="";
+  await refreshAll();
+  message("acadMessage","Academic report saved successfully!");
+  alert("✅ Academic report saved successfully!");
+  if(confirm("Print official report card?"))printReportCard(savedData);
+}
+
+function renderAcademicsTable(){
+  $("acadBody").innerHTML=academics.map(a=>{
+    const s=students.find(x=>String(x.id)===String(a.student_id));
+    const scores = a.scores || {};
+    const subCount = Object.keys(scores).length;
+    const tot = Object.values(scores).reduce((a,b)=>a+Number(b||0),0);
+    return '<tr><td>'+esc(a.term)+'</td><td style="font-weight:600">'+esc(s?.full_name||"Unknown")+'</td><td>'+esc(s?.class_name||"—")+'</td><td>'+subCount+' Subjects</td><td><b>'+tot+'</b></td><td><div class="actions"><button class="secondary" onclick="printReportCardById(\''+a.id+'\')">Report Card</button><button class="danger" onclick="deleteAcademics(\''+a.id+'\')">Delete</button></div></td></tr>';
+  }).join("")||'<tr><td colspan="6">No academic reports recorded for this term.</td></tr>';
+}
+
+function printReportCardById(id){const a=academics.find(x=>String(x.id)===String(id));if(a)printReportCard(a);}
+function printReportCard(a){
+  const s=students.find(x=>String(x.id)===String(a.student_id));
+  const sch=schools.find(x=>x.id===currentSchoolId);
+  const scores = (a && typeof a.scores === "object" && a.scores) ? a.scores : {};
+  const spec = getSchoolReportSpec(currentSchoolId, sch?.name || "School");
+
+  const normKey = k => String(k || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const scoreMap = {};
+  Object.keys(scores).forEach(k => { scoreMap[normKey(k)] = scores[k]; });
+  const getScore = sub => {
+    if (scores[sub.id] !== undefined) return scores[sub.id];
+    if (scoreMap[normKey(sub.id)] !== undefined) return scoreMap[normKey(sub.id)];
+    if (scoreMap[normKey(sub.name)] !== undefined) return scoreMap[normKey(sub.name)];
+    return undefined;
+  };
+
+  const entries = customSubjects
+    .map(sub => ({ name: sub.name, score: getScore(sub) }))
+    .filter(r => r.score !== undefined && (spec.showZeroRows || Number(r.score) > 0));
+
+  const tot = entries.reduce((acc, r) => acc + Number(r.score || 0), 0);
+  const avg = entries.length ? (tot / entries.length).toFixed(1) : "0.0";
+  const balVal = s ? money(balance(s)) : "—";
+
+  const w = window.open("", "_blank");
+  if (!w) { alert("Pop-up blocked. Please allow pop-ups to print the report card."); return; }
+
+  const closeScript = "<" + "/script>";
+  const rowsHtml = entries.length
+    ? entries.map(r => {
+        const n = Number(r.score || 0);
+        const g = n >= 75 ? "D1 / Distinction" : n >= 50 ? "C3 / Credit" : n >= 35 ? "P7 / Pass" : "F9 / Fail";
+        return '<tr><td>'+esc(r.name)+'</td><td style="text-align:center">'+n+'</td><td style="text-align:center">'+g+'</td></tr>';
+      }).join("")
+    : '<tr><td colspan="3" style="text-align:center;color:#475569">No marks entered yet (toggle "Show 0 marks" to display all).</td></tr>';
+
+  w.document.open();
+  w.document.write(
+    '<!doctype html><html><head><meta charset="UTF-8"><title>Report Card - '+esc(s?.full_name||"Student")+'</title>' +
+    '<style>' +
+    '@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}' +
+    'body{margin:0;background:#0f172a;font-family:Arial,sans-serif;color:#0f172a}' +
+    '.toolbar{position:sticky;top:0;z-index:20;background:#0f172a;color:#fff;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}' +
+    '.toolbar input[type=text]{width:210px;padding:4px 7px;border-radius:4px;border:0}' +
+    '.toolbar button{padding:5px 10px;border:0;border-radius:5px;font-weight:700;cursor:pointer;background:#2563eb;color:#fff}' +
+    '.toolbar button.sec{background:#475569}' +
+    '.wrap{padding:12px;display:flex;justify-content:center}' +
+    '.page{position:relative;width:190mm;min-height:277mm;max-height:277mm;background:#fff;padding:10mm 12mm;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;justify-content:space-between}' +
+    '.watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:135mm;height:135mm;object-fit:contain;opacity:0.12;pointer-events:none;z-index:0}' +
+    '.content{position:relative;z-index:1;display:flex;flex-direction:column;gap:8px;height:100%}' +
+    '.hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:2px solid #0f172a;padding-bottom:6px}' +
+    '.hdr-left{display:flex;align-items:center;gap:10px}' +
+    '.hdr-badge{width:54px;height:54px;object-fit:contain}' +
+    '.passport{width:25mm;height:30mm;object-fit:cover;border:1.5px solid #0f172a;border-radius:3px;background:#fff}' +
+    '.passport.ph{display:flex;align-items:center;justify-content:center;font-size:9px;color:#64748b}' +
+    '.bio{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 14px;font-size:11.5px;background:rgba(248,250,252,0.88);border:1px solid #cbd5e1;padding:6px 10px;border-radius:4px}' +
+    'table{width:100%;border-collapse:collapse;font-size:11px;background:rgba(255,255,255,0.86)}' +
+    'th,td{border:1px solid #334155;padding:3.5px 7px}th{background:rgba(241,245,249,0.95)}' +
+    '.remarks{display:grid;gap:5px;font-size:11px;border:1px solid #334155;border-radius:4px;padding:7px 10px;background:rgba(255,255,255,0.9)}' +
+    '.sigs{display:flex;justify-content:space-between;gap:20px;font-size:11px;padding-top:8px;border-top:1px dashed #64748b}' +
+    '@media print{body{background:#fff}.toolbar{display:none!important}.wrap{padding:0}.page{box-shadow:none;width:100%;height:277mm;page-break-after:avoid;break-after:avoid}}' +
+    '</style></head><body>' +
+    '<div class="toolbar">' +
+    '<input id="titleInput" type="text" value="'+esc(spec.reportTitle)+'">' +
+    '<label><input id="zeroChk" type="checkbox" '+(spec.showZeroRows?'checked':'')+' onchange="updateView()"> Show 0 marks</label>' +
+    '<label><input id="balChk" type="checkbox" '+(spec.showFeesBalance?'checked':'')+' onchange="updateView()"> Fees balance</label>' +
+    '<button onclick="saveSpec()">Save Format</button>' +
+    '<button class="sec" onclick="window.print()">Print 1-Page Report</button>' +
+    '</div>' +
+    '<div class="wrap"><div class="page">' +
+    (sch?.badge_url ? '<img class="watermark" src="'+sch.badge_url+'" alt="">' : '') +
+    '<div class="content">' +
+    '<div class="hdr"><div class="hdr-left">' +
+    (sch?.badge_url ? '<img class="hdr-badge" src="'+sch.badge_url+'" alt="Badge">' : '') +
+    '<div><div style="font-size:18px;font-weight:800">'+esc(spec.schoolTitle)+'</div><div id="reportTitleText" style="font-size:12px;font-weight:700;color:#334155">'+esc(spec.reportTitle)+'</div></div></div>' +
+    (s?.passport_url ? '<img class="passport" src="'+s.passport_url+'" alt="Passport">' : '<div class="passport ph">NO PHOTO</div>') +
+    '</div>' +
+    '<div class="bio"><div><b>Student:</b> '+esc(s?.full_name||"")+'</div><div><b>Admission No:</b> '+esc(s?.admission_no||"")+'</div><div><b>Class:</b> '+esc(s?.class_name||"")+'</div><div><b>Term:</b> '+esc(a.term||"")+'</div></div>' +
+    '<table><thead><tr><th>'+esc(spec.columns[0]||"Subject")+'</th><th style="width:90px;text-align:center">'+esc(spec.columns[1]||"Score (100)")+'</th><th style="width:120px;text-align:center">'+esc(spec.columns[2]||"Grade")+'</th></tr></thead>' +
+    '<tbody id="rowsBody">'+rowsHtml+'</tbody>' +
+    '<tfoot><tr><td><b>Total / Average</b></td><td style="text-align:center"><b>'+tot+'</b></td><td style="text-align:center"><b>'+avg+'%</b></td></tr></tfoot></table>' +
+    '<div class="remarks">' +
+    '<div><b>Class Teacher Remarks:</b> '+esc(a.teacher_remarks||"—")+'</div>' +
+    '<div><b>Headteacher Remarks:</b> '+esc(a.head_remarks||"—")+'</div>' +
+    '<div id="balRow" style="display:'+(spec.showFeesBalance?'block':'none')+'"><b>Fees Balance:</b> '+esc(balVal)+'</div>' +
+    '</div>' +
+    '<div class="sigs"><div>Headteacher Signature: ______________________</div><div>Official Stamp: ______________________</div></div>' +
+    '</div></div></div>' +
+    '<script>' +
+    'const key="ussm_report_spec_'+esc(currentSchoolId||"default")+'";' +
+    'let spec='+JSON.stringify(spec)+';' +
+    'const subs='+JSON.stringify(customSubjects)+';' +
+    'const scores='+JSON.stringify(scores)+';' +
+    'const norm=k=>String(k||"").toLowerCase().replace(/[^a-z0-9]/g,"");' +
+    'const scoreMap={};Object.keys(scores||{}).forEach(k=>scoreMap[norm(k)]=scores[k]);' +
+    'function updateView(){' +
+    'spec.reportTitle=document.getElementById("titleInput").value.trim()||"OFFICIAL TERMLY ACADEMIC REPORT CARD";' +
+    'spec.showZeroRows=document.getElementById("zeroChk").checked;' +
+    'spec.showFeesBalance=document.getElementById("balChk").checked;' +
+    'document.getElementById("reportTitleText").textContent=spec.reportTitle;' +
+    'document.getElementById("balRow").style.display=spec.showFeesBalance?"block":"none";' +
+    'const rows=subs.map(sub=>({name:sub.name,score:scores[sub.id]!==undefined?scores[sub.id]:(scoreMap[norm(sub.id)]!==undefined?scoreMap[norm(sub.id)]:scoreMap[norm(sub.name)])})).filter(r=>r.score!==undefined&&(spec.showZeroRows||Number(r.score)>0));' +
+    'document.getElementById("rowsBody").innerHTML=rows.length?rows.map(r=>{const n=Number(r.score||0);const g=n>=75?"D1 / Distinction":n>=50?"C3 / Credit":n>=35?"P7 / Pass":"F9 / Fail";return "<tr><td>"+r.name+"</td><td style=text-align:center>"+n+"</td><td style=text-align:center>"+g+"</td></tr>";}).join(""):"<tr><td colspan=3 style=text-align:center>No marks entered yet.</td></tr>";' +
+    '}' +
+    'function saveSpec(){updateView();localStorage.setItem(key,JSON.stringify(spec));alert("Report card format saved.");}' +
+    closeScript + '</body></html>'
+  );
+  w.document.close();
+}
+
+async function deleteAcademics(id){
+  if(!confirm("Delete this academic report?"))return;
+  const {error}=await db.from("academics").delete().eq("id",id).eq("school_id",currentSchoolId);
+  if(error){alert("Error deleting record: "+error.message);return;}
+  await refreshAll();
+}
+
+function exportCSV(type){
+  let rows=[];
+  if(type==="students"){
+    rows=[["Admission","Name","Level","Class","DOB","Gender","Residence","Combination","Expected Fees","Paid","Balance","Parent Email","Status"]];
+    students.forEach(s=>rows.push([s.admission_no,s.full_name,s.education_level||"O-Level",s.class_name,s.dob||"",s.gender||"",s.residence||"",s.subject_combination||"",expected(s),paid(s.id),balance(s),s.parent_email||"",s.status||"Active"]));
+  }else if(type==="payments"){
+    rows=[["Date","Receipt","Student","Class","Amount","Method","Reference"]];
+    payments.forEach(p=>{const s=students.find(x=>String(x.id)===String(p.student_id));rows.push([readableDate(p.paid_at),receiptNo(p),s?.full_name||"",s?.class_name||"",p.amount,p.method,p.reference||""]);});
+  }else if(type==="expenses"){
+    rows=[["Date","Title","Category","Amount","Method"]];
+    expenses.forEach(e=>rows.push([e.date,e.title,e.category,e.amount,e.method]));
+  }else if(type==="staff"){
+    rows=[["Staff No","Name","Position","Monthly Salary","Phone"]];
+    staff.forEach(s=>rows.push([s.staff_no,s.full_name,s.position,s.monthly_salary,s.phone||""]));
+  }else if(type==="academics"){
+    rows=[["Term","Student","Class","Subjects Recorded"]];
+    academics.forEach(a=>{const s=students.find(x=>String(x.id)===String(a.student_id));rows.push([a.term,s?.full_name||"",s?.class_name||"",Object.keys(a.scores||{}).length]);});
+  }
+  const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download=type+"_export_"+new Date().toISOString().slice(0,10)+".csv";
+  document.body.append
