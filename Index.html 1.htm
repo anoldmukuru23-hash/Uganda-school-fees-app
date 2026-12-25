@@ -1,0 +1,1942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f172a">
+
+<title>Uganda School Manager | School Fees and Administration System</title>
+
+<meta name="description" content="Uganda School Manager helps secondary schools in Uganda manage student records, school fees, payments, staff, payroll, academic marks, reports and school expenses in one system.">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+:root{
+  --sidebar-bg:#0f172a;
+  --sidebar-hover:#1e293b;
+  --sidebar-active:#2563eb;
+  --primary:#2563eb;
+  --primary-hover:#1d4ed8;
+  --bg:#f1f5f9;
+  --card-bg:#ffffff;
+  --ink:#0f172a;
+  --muted:#64748b;
+  --line:#e2e8f0;
+  --radius:10px;
+  --green:#10b981;
+  --orange:#f59e0b;
+  --purple:#8b5cf6;
+  --red:#ef4444;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);display:flex;min-height:100vh}
+
+#loginScreen{position:fixed;top:0;left:0;right:0;bottom:0;background:#0f172a;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px}
+#loginBox{max-width:420px;width:100%;background:white;padding:32px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.5);border:1px solid var(--line)}
+.hidden{display:none!important}
+
+aside{width:260px;background:var(--sidebar-bg);color:#cbd5e1;display:flex;flex-direction:column;position:fixed;top:0;bottom:0;left:0;z-index:100;box-shadow:2px 0 10px rgba(0,0,0,0.05)}
+.brand{padding:20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #1e293b}
+.brand-logo{background:linear-gradient(135deg,#f59e0b,#ef4444);color:white;width:40px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:18px;box-shadow:0 2px 5px rgba(0,0,0,0.2)}
+.brand h2{margin:0;color:white;font-size:15px;font-weight:700}
+.brand p{margin:2px 0 0;font-size:11px;color:#94a3b8}
+
+.menu{padding:16px 12px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:4px}
+.menu button{width:100%;text-align:left;background:transparent;border:0;color:#94a3b8;padding:11px 14px;border-radius:8px;font-weight:500;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:12px;transition:all .15s}
+.menu button:hover{background:var(--sidebar-hover);color:white}
+.menu button.active{background:var(--sidebar-active);color:white;font-weight:600;box-shadow:0 4px 12px rgba(37,99,235,0.3)}
+
+.sidebar-footer{padding:16px;border-top:1px solid #1e293b;text-align:center}
+.school-badge{background:#1e293b;padding:12px;border-radius:8px;margin-bottom:12px;text-align:left;display:flex;align-items:center;gap:10px}
+.school-badge b{color:white;display:block;font-size:13px}
+.school-badge span{font-size:11px;color:#94a3b8;display:block}
+.school-badge img{width:34px;height:34px;object-fit:contain;border-radius:6px;background:#fff;padding:2px;flex-shrink:0}
+
+.wrapper{margin-left:260px;flex:1;display:flex;flex-direction:column;min-width:0}
+topbar{background:white;padding:14px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:90}
+.search-box{display:flex;align-items:center;background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:6px 14px;width:380px;gap:8px}
+.search-box input{border:0;background:transparent;outline:none;width:100%;font-size:14px}
+.user-menu{display:flex;align-items:center;gap:12px}
+.avatar{background:var(--primary);color:white;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:14px}
+
+content{padding:24px;max-width:1300px;width:100%;margin:auto}
+
+.card{background:var(--card-bg);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.02);margin-bottom:20px}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-bottom:20px}
+.stat-card{background:white;border:1px solid var(--line);border-radius:var(--radius);padding:20px;display:flex;flex-direction:column;position:relative;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,0.02)}
+.stat-card span{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.stat-card strong{font-size:22px;color:var(--ink);margin-top:6px;font-weight:700}
+.stat-card .trend{font-size:11px;color:var(--green);font-weight:600;margin-top:4px}
+.stat-icon{position:absolute;right:16px;top:20px;width:42px;height:42px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px}
+
+.table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:white}
+table{width:100%;border-collapse:collapse;min-width:700px}
+th,td{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
+th{background:#f8fafc;color:var(--muted);font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.5px}
+tr:last-child td{border-bottom:0}
+tr:hover td{background:#fafafa}
+
+button{border:0;border-radius:6px;padding:8px 14px;background:var(--primary);color:white;font-weight:600;cursor:pointer;font-size:13px;transition:all .15s}
+button:hover{background:var(--primary-hover)}
+button.secondary{background:#e2e8f0;color:#334155}
+button.secondary:hover{background:#cbd5e1}
+button.danger{background:var(--red)}
+button.danger:hover{background:#dc2626}
+button.whatsapp{background:#25d366;color:white}
+button.whatsapp:hover{background:#20ba5a}
+
+.actions{display:flex;gap:8px;align-items:center}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:14px}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:6px;font-size:13px;outline:none;background:#fff}
+input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,0.1)}
+label{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4px}
+
+.pill{padding:4px 10px;border-radius:20px;font-size:11px;font-weight:600;display:inline-block}
+.pill-s1{background:#dbeafe;color:#1e40af}
+.pill-s2{background:#d1fae5;color:#065f46}
+.pill-s3{background:#fef3c7;color:#b45309}
+.pill-s4{background:#fee2e2;color:#991b1b}
+.pill-s5{background:#ede9fe;color:#5b21b6}
+.pill-s6{background:#fae8ff;color:#86198f}
+
+.msg{padding:12px 16px;border-radius:8px;margin:12px 0;font-size:13px;font-weight:600}
+.msg.success{background:#d1fae5;color:#065f46;border:1px solid #a7f3d0}
+.msg.error{background:#fee2e2;color:#991b1b;border:1px solid #fecaca}
+
+.passport-thumb{width:38px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#f8fafc;vertical-align:middle;margin-right:8px}
+
+@media(max-width:768px){
+  aside{width:70px}
+  aside .brand h2,aside .brand p,.menu span,.school-badge div{display:none}
+  .wrapper{margin-left:70px}
+}
+</style>
+</head>
+<body>
+
+<div id="loginScreen">
+  <div id="loginBox">
+    <div style="text-align:center;margin-bottom:24px">
+      <div class="brand-logo" style="width:54px;height:54px;margin:auto;font-size:24px">🇺🇬</div>
+      <h2 style="margin:12px 0 4px;color:#0f172a">School Portal Sign In</h2>
+      <p style="color:var(--muted);font-size:13px">Uganda Secondary School Administration</p>
+    </div>
+    <label>Email Address</label>
+    <input id="email" type="email" placeholder="admin@school.ug" autocomplete="email">
+    <label style="margin-top:12px">Password</label>
+    <input id="password" type="password" placeholder="••••••••" autocomplete="current-password">
+    <div style="display:flex;gap:10px;margin-top:20px">
+      <button style="flex:1" onclick="signIn()">Sign In</button>
+      <button class="secondary" style="flex:1" onclick="signUp()">Register</button>
+    </div>
+    <div id="authMessage"></div>
+  </div>
+</div>
+
+<aside class="no-print">
+<div class="brand">
+  <div class="brand-logo">🇺🇬</div>
+  <div>
+    <h2>School Manager</h2>
+    <p>Uganda S.1 - S.6 Pro</p>
+  </div>
+</div>
+<div class="menu" id="mainNav">
+  <button data-page="dashboard" class="active" onclick="showPage('dashboard')">📊 <span>Dashboard</span></button>
+  <button data-page="students" onclick="showPage('students')">🎓 <span>Students & Biodata</span></button>
+  <button data-page="classes" onclick="showPage('classes')">🏫 <span>Classes (S.1-S.6)</span></button>
+  <button data-page="archived" onclick="showPage('archived')">📁 <span>Archived</span></button>
+  <button data-page="payments" onclick="showPage('payments')">💵 <span>Fees & Communications</span></button>
+  <button data-page="expenses" onclick="showPage('expenses')">📉 <span>Expenses</span></button>
+  <button data-page="staff" onclick="showPage('staff')">👩‍🏫 <span>Staff / Teachers</span></button>
+  <button data-page="payroll" onclick="showPage('payroll')">💰 <span>Payroll</span></button>
+  <button data-page="academics" onclick="showPage('academics')">📝 <span>Academics & Reports</span></button>
+  <button data-page="reports" onclick="showPage('reports')">📈 <span>Reports & Exports</span></button>
+</div>
+<div class="sidebar-footer">
+  <div class="school-badge">
+    <img id="sidebarSchoolBadge" class="hidden" alt="School Badge">
+    <div>
+      <span id="sidebarSchoolName">Green Valley High</span>
+      <span>Kampala, Uganda</span>
+    </div>
+  </div>
+  <button class="danger" style="width:100%;padding:8px" onclick="signOut()">Sign Out</button>
+</div>
+</aside>
+
+<div class="wrapper">
+<topbar class="no-print">
+  <div class="search-box">
+    <span>🔍</span>
+    <input type="text" id="globalSearch" placeholder="Search students, classes, or records..." oninput="handleGlobalSearch(this.value)">
+  </div>
+  <div class="user-menu">
+    <span id="currentDateStr" style="font-size:13px;color:var(--muted)"></span>
+    <div class="avatar" id="userAvatar">A</div>
+    <div>
+      <b id="userNameDisplay" style="display:block;font-size:13px">Admin</b>
+      <span style="font-size:11px;color:var(--muted)">School Administrator</span>
+    </div>
+  </div>
+</topbar>
+
+<content>
+
+<div id="app" class="hidden">
+
+  <!-- TOP SELECTOR BAR: PERSISTENT SCHOOL & TERM SELECTORS -->
+  <div class="card no-print" style="padding:14px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px">
+        <label style="margin:0">Active School:</label>
+        <select id="schoolSelect" onchange="changeSchool()" style="width:200px"></select>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <label style="margin:0">Active Term:</label>
+        <select id="termSelect" onchange="changeTerm()" style="width:175px">
+          <option value="Term 1, 2026">Term 1, 2026</option>
+          <option value="Term 2, 2026">Term 2, 2026</option>
+          <option value="Term 3, 2026">Term 3, 2026</option>
+          <option value="Term 1, 2027">Term 1, 2027</option>
+          <option value="Term 2, 2027">Term 2, 2027</option>
+          <option value="Term 3, 2027">Term 3, 2027</option>
+          <option value="Term 1, 2028">Term 1, 2028</option>
+          <option value="Term 2, 2028">Term 2, 2028</option>
+          <option value="Term 3, 2028">Term 3, 2028</option>
+        </select>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <input id="newSchoolName" placeholder="New school name..." style="width:160px">
+      <div style="display:flex;flex-direction:column;font-size:11px">
+        <label style="margin:0">School Badge *</label>
+        <input id="newSchoolBadge" type="file" accept="image/*" style="width:170px;padding:4px">
+      </div>
+      <div style="display:flex;flex-direction:column;font-size:11px">
+        <label style="margin:0">Report Template *</label>
+        <input id="newSchoolTemplate" type="file" accept="image/*,.pdf" style="width:185px;padding:4px">
+      </div>
+      <button onclick="createSchool()">Create School</button>
+      <button class="secondary" onclick="refreshAll()">Refresh</button>
+      <button class="danger" onclick="deleteActiveSchool()">Delete School</button>
+    </div>
+  </div>
+  <div id="schoolMessage"></div>
+
+  <!-- PAGE: DASHBOARD -->
+  <div id="page-dashboard" class="page-section">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <div>
+        <h2 style="margin:0">Welcome back, Admin!</h2>
+        <p style="margin:4px 0 0;color:var(--muted)">Financial & enrollment overview for your active session.</p>
+      </div>
+      <span class="pill pill-s1" id="dashTermDisplay">Term 1, 2026</span>
+    </div>
+
+    <!-- LOCKED FINANCIALS PASSWORD PANEL -->
+    <div class="card" style="border-left:4px solid #f59e0b;background:#fffdf5">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+        <div>
+          <h3 style="margin:0 0 4px">🔒 Financials & Expected Fees (Authorized Access Only)</h3>
+          <p style="margin:0;color:var(--muted);font-size:12px">Expected fees, collected amounts, and cashflow are secured and restricted to Bursar, Head Teacher, and Directors.</p>
+        </div>
+        <div id="financeUnlockBox" style="display:flex;gap:8px;align-items:center">
+          <input type="password" id="financePassword" placeholder="Enter password..." style="width:160px">
+          <button onclick="unlockFinances()">Unlock</button>
+        </div>
+        <div id="financeLockBadge" class="hidden" style="display:flex;gap:8px;align-items:center">
+          <span class="pill" style="background:#d1fae5;color:#065f46">Unlocked</span>
+          <button class="secondary" onclick="lockFinances()">Lock</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <span>Total Students</span>
+        <strong id="statStudents">0</strong>
+        <span class="trend">↑ Active S.1 - S.6</span>
+        <div class="stat-icon" style="background:#e0f2fe;color:#0284c7">🎓</div>
+      </div>
+      <div class="stat-card">
+        <span>Expected School Fees</span>
+        <strong id="statExpected">🔒 Locked</strong>
+        <span class="trend">Total target for term</span>
+        <div class="stat-icon" style="background:#ede9fe;color:#7c3aed">📋</div>
+      </div>
+      <div class="stat-card">
+        <span>Fees Collected</span>
+        <strong id="statCollected">🔒 Locked</strong>
+        <span class="trend" id="statCollectionRate">Secured</span>
+        <div class="stat-icon" style="background:#fef3c7;color:#d97706">💵</div>
+      </div>
+      <div class="stat-card">
+        <span>Net Term Cashflow</span>
+        <strong id="statCashflow">🔒 Locked</strong>
+        <span class="trend">Revenue minus Expenses & Salaries</span>
+        <div class="stat-icon" style="background:#d1fae5;color:#059669">💰</div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:20px">
+      <div class="card">
+        <h3>Class Overview (S.1 - S.6)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Class Level</th><th>Enrolled Students</th><th>Expected Fees</th><th>Collected</th><th>Status</th></tr></thead>
+            <tbody id="dashboardClassesBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Quick Actions</h3>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <button onclick="showPage('students')">🎓 Register New Student</button>
+          <button class="secondary" onclick="showPage('payments')">💵 Record Fees Payment</button>
+          <button class="secondary" onclick="showPage('staff')">👩‍🏫 Add New Teacher / Staff</button>
+          <button class="secondary" onclick="showPage('academics')">📝 Enter Termly Marks</button>
+          <button class="secondary" onclick="showPage('classes')">🏫 Promote / Graduate Classes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: STUDENTS & BIODATA -->
+  <div id="page-students" class="page-section hidden">
+    <div class="card">
+      <h2 id="studentFormTitle">Student Registration & Extended Biodata</h2>
+      <p style="color:var(--muted);font-size:13px;margin-bottom:14px">Register complete student profile with level separation, date of birth, gender, boarding status, passport photo, and A-Level subject combinations.</p>
+      <input type="hidden" id="editStudentId">
+      <input type="hidden" id="existingPassportUrl">
+      <div class="form-grid">
+        <div><label>Admission Number *</label><input id="admission" placeholder="e.g. S.1/001"></div>
+        <div><label>Student Full Name *</label><input id="studentName" placeholder="Full name"></div>
+        <div>
+          <label>Education Level *</label>
+          <select id="studentLevel" onchange="toggleLevelFields()">
+            <option value="O-Level">O-Level (S.1 - S.4)</option>
+            <option value="A-Level">A-Level (S.5 - S.6)</option>
+            <option value="Primary">Primary Section</option>
+          </select>
+        </div>
+        <div>
+          <label>Class *</label>
+          <select id="studentClass">
+            <option value="S.1">Senior 1 (S.1)</option>
+            <option value="S.2">Senior 2 (S.2)</option>
+            <option value="S.3">Senior 3 (S.3)</option>
+            <option value="S.4">Senior 4 (S.4)</option>
+            <option value="S.5">Senior 5 (S.5)</option>
+            <option value="S.6">Senior 6 (S.6)</option>
+          </select>
+        </div>
+        <div><label>Date of Birth</label><input id="studentDob" type="date"></div>
+        <div>
+          <label>Gender</label>
+          <select id="studentGender">
+            <option value="Female">Female</option>
+            <option value="Male">Male</option>
+          </select>
+        </div>
+        <div>
+          <label>Residence Status</label>
+          <select id="studentResidence">
+            <option value="Day">Day Scholar</option>
+            <option value="Boarding">Boarding Student</option>
+          </select>
+        </div>
+        <div id="alevelCombGroup" class="hidden"><label>A-Level Subject Combination</label><input id="studentCombination" placeholder="e.g. HEG/ICT, PCM, BCM"></div>
+        <div><label>Expected Term Fees (UGX) *</label><input id="expectedFees" type="number" min="0" placeholder="e.g. 450000" value="0"></div>
+        <div><label>Parent WhatsApp Number</label><input id="parentWhatsApp" placeholder="e.g. 256770000000"></div>
+        <div><label>Parent Email Address</label><input id="parentEmail" type="email" placeholder="parent@gmail.com"></div>
+        <div>
+          <label>Student Passport Photo (For Report Card)</label>
+          <input id="studentPassport" type="file" accept="image/*" style="padding:6px">
+          <img id="passportPreview" class="passport-thumb hidden" style="margin-top:6px" alt="Passport Preview">
+        </div>
+      </div>
+      <div class="actions">
+        <button onclick="saveStudent()">Save Student Record</button>
+        <button class="secondary hidden" id="cancelStudentEdit" onclick="resetStudentForm()">Cancel Edit</button>
+      </div>
+      <div id="studentMessage"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h3>Active Students Directory</h3>
+        <input id="studentSearch" placeholder="Search admission or name..." style="width:240px" oninput="renderStudents()">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Admission</th><th>Student Name</th><th>Level & Class</th><th>Gender / DOB</th><th>Residence</th><th>Expected Fees</th><th>Paid</th><th>Actions</th></tr></thead>
+          <tbody id="studentsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: CLASSES & PROMOTION WIZARD -->
+  <div id="page-classes" class="page-section hidden">
+    <div class="card" style="border-left: 4px solid var(--purple)">
+      <h2>🚀 End-of-Year Class Promotion & Graduation Wizard</h2>
+      <p style="color:var(--muted);font-size:13px;margin-bottom:14px">Promote all students to their next class level (e.g., S.1 to S.2) or graduate/archive S.4 & S.6 candidates automatically.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <button onclick="promoteClasses()">Promote All Students (S.1 &rarr; S.2, etc.)</button>
+        <button class="danger" onclick="graduateCandidates()">Graduate / Archive S.4 & S.6 Candidates</button>
+      </div>
+      <div id="promotionMessage"></div>
+    </div>
+
+    <div class="card">
+      <h2>Class Registers (S.1 through S.6)</h2>
+      <div class="form-grid">
+        <div>
+          <label>Filter by Class Level</label>
+          <select id="classFilter" onchange="renderClassStudents()">
+            <option value="">All Classes (S.1 - S.6)</option>
+            <option value="S.1">Senior 1 (S.1)</option>
+            <option value="S.2">Senior 2 (S.2)</option>
+            <option value="S.3">Senior 3 (S.3)</option>
+            <option value="S.4">Senior 4 (S.4)</option>
+            <option value="S.5">Senior 5 (S.5)</option>
+            <option value="S.6">Senior 6 (S.6)</option>
+          </select>
+        </div>
+        <div><label>Search Register</label><input id="classStudentSearch" placeholder="Student name..." oninput="renderClassStudents()"></div>
+      </div>
+      <div class="table-wrap" style="margin-top:16px">
+        <table>
+          <thead><tr><th>Admission No</th><th>Student Name</th><th>Class</th><th>Expected Fees</th><th>Paid</th><th>Balance</th></tr></thead>
+          <tbody id="classStudentsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: ARCHIVED -->
+  <div id="page-archived" class="page-section hidden">
+    <div class="card">
+      <h2>Archived & Graduated Students</h2>
+      <p style="color:var(--muted);font-size:13px">Students who have left or graduated from the school. You can restore them or delete them permanently.</p>
+      <div class="table-wrap" style="margin-top:16px">
+        <table>
+          <thead><tr><th>Admission</th><th>Student Name</th><th>Class</th><th>Expected Fees</th><th>Actions</th></tr></thead>
+          <tbody id="archivedBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: PAYMENTS & AUTOMATED COMMUNICATIONS -->
+  <div id="page-payments" class="page-section hidden">
+    <div class="card" style="border-left: 4px solid var(--green)">
+      <h2>📢 Automated Parent Communications & Broadcast Center (WhatsApp & Email)</h2>
+      <p style="color:var(--muted);font-size:13px;margin-bottom:14px">Send automated or direct messages and emails to a single parent, whole class, or the entire school.</p>
+      
+      <div class="form-grid">
+        <div>
+          <label>Communication Channel</label>
+          <select id="commChannel">
+            <option value="whatsapp">WhatsApp Message</option>
+            <option value="email">Email Notification</option>
+          </select>
+        </div>
+        <div>
+          <label>Target Scope</label>
+          <select id="commScope" onchange="toggleCommTarget()">
+            <option value="school">Whole School (All Parents)</option>
+            <option value="class">Specific Class Group</option>
+            <option value="single">Single Student Parent</option>
+          </select>
+        </div>
+        <div id="commClassGroupWrapper" class="hidden">
+          <label>Select Class</label>
+          <select id="commTargetClass">
+            <option value="S.1">Senior 1 (S.1)</option>
+            <option value="S.2">Senior 2 (S.2)</option>
+            <option value="S.3">Senior 3 (S.3)</option>
+            <option value="S.4">Senior 4 (S.4)</option>
+            <option value="S.5">Senior 5 (S.5)</option>
+            <option value="S.6">Senior 6 (S.6)</option>
+          </select>
+        </div>
+        <div id="commStudentGroupWrapper" class="hidden">
+          <label>Select Student</label>
+          <select id="commTargetStudent"></select>
+        </div>
+      </div>
+      <div>
+        <label>Message Subject / Heading</label>
+        <input id="commSubject" placeholder="e.g. Urgent Notice: Termly General Meeting & Fees Deadline">
+      </div>
+      <div style="margin-top:10px">
+        <label>Message Body Content *</label>
+        <textarea id="commMessageBody" rows="4" placeholder="Dear Parent/Guardian, you are kindly reminded about..."></textarea>
+      </div>
+      <button style="margin-top:12px;background:var(--primary)" onclick="dispatchParentCommunication()">🚀 Send Automated Communication</button>
+      <div id="commMessageStatus"></div>
+    </div>
+
+    <div class="card">
+      <h2>Record School Fees Payment</h2>
+      <div class="form-grid">
+        <div><label>Search Student (Name or Admission)</label><input id="paymentSearchInput" placeholder="Type to filter students..." oninput="renderStudentSelect()"></div>
+        <div><label>Filter by Class</label><select id="paymentClass" onchange="renderStudentSelect()"><option value="">All Classes</option></select></div>
+        <div><label>Select Student *</label><select id="paymentStudent"></select></div>
+        <div><label>Amount Paid (UGX) *</label><input id="paymentAmount" type="number" min="1" placeholder="Amount"></div>
+        <div>
+          <label>Payment Method</label>
+          <select id="paymentMethod">
+            <option>Cash</option>
+            <option>Mobile Money</option>
+            <option>Bank Deposit</option>
+            <option>Cheque</option>
+          </select>
+        </div>
+        <div><label>Transaction Reference</label><input id="paymentReference" placeholder="Receipt / Ref No"></div>
+      </div>
+      <button onclick="recordPayment()">Record Payment & Print Receipt</button>
+      <div id="paymentMessage"></div>
+    </div>
+
+    <div class="card">
+      <h3>Fees Payment History</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Receipt No</th><th>Student Name</th><th>Class</th><th>Amount</th><th>Method</th><th>Actions</th></tr></thead>
+          <tbody id="paymentsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: EXPENSES -->
+  <div id="page-expenses" class="page-section hidden">
+    <div class="card">
+      <h2>School Expense Tracking</h2>
+      <div class="form-grid">
+        <div><label>Description / Title *</label><input id="expTitle" placeholder="e.g. Chemistry Lab Chemicals"></div>
+        <div>
+          <label>Category</label>
+          <select id="expCategory">
+            <option>Teaching Materials & Books</option>
+            <option>Laboratory Reagents</option>
+            <option>Food & Feeding</option>
+            <option>Utilities (Power/Water)</option>
+            <option>Maintenance & Repairs</option>
+            <option>Administration</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div><label>Amount (UGX) *</label><input id="expAmount" type="number" min="1" placeholder="Amount"></div>
+        <div><label>Date</label><input id="expDate" type="date"></div>
+        <div><label>Method</label><select id="expMethod"><option>Cash</option><option>Bank</option><option>Mobile Money</option></select></div>
+      </div>
+      <button onclick="addExpense()">Record Expense</button>
+      <div id="expenseMessage"></div>
+    </div>
+
+    <div class="card">
+      <h3>Logged Expenses</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Title</th><th>Category</th><th>Amount</th><th>Method</th><th>Actions</th></tr></thead>
+          <tbody id="expensesBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: STAFF -->
+  <div id="page-staff" class="page-section hidden">
+    <div class="card">
+      <h2 id="staffFormTitle">Staff / Teacher Registration</h2>
+      <input type="hidden" id="editStaffId">
+      <div class="form-grid">
+        <div><label>Staff Number *</label><input id="staffNo" placeholder="e.g. T001"></div>
+        <div><label>Full Name *</label><input id="staffName" placeholder="Teacher name"></div>
+        <div><label>Position / Subject *</label><input id="staffPosition" placeholder="e.g. Mathematics Teacher / DOS"></div>
+        <div><label>Expected Monthly Salary (UGX) *</label><input id="staffSalary" type="number" min="0" placeholder="e.g. 1500000" value="0"></div>
+        <div><label>Phone Number</label><input id="staffPhone" placeholder="0770000000"></div>
+      </div>
+      <div class="actions">
+        <button onclick="saveStaff()">Save Staff Member</button>
+        <button class="secondary hidden" id="cancelStaffEdit" onclick="resetStaffForm()">Cancel Edit</button>
+      </div>
+      <div id="staffMessage"></div>
+    </div>
+
+    <div class="card">
+      <h3>Registered Teachers & Staff Directory</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Staff No</th><th>Full Name</th><th>Position</th><th>Expected Monthly Salary</th><th>Phone</th><th>Actions</th></tr></thead>
+          <tbody id="staffBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Staff Salary Status & Balance Tracker</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Staff No</th><th>Full Name</th><th>Position</th><th>Expected Monthly Salary</th><th>Total Salary Paid</th><th>Remaining Balance</th></tr></thead>
+          <tbody id="staffSalaryStatusBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: PAYROLL -->
+  <div id="page-payroll" class="page-section hidden">
+    <div class="card">
+      <h2>Staff Payroll & Salary Disbursements</h2>
+      <div class="form-grid">
+        <div><label>Staff Member *</label><select id="salaryStaff"></select></div>
+        <div><label>Amount Paid (UGX) *</label><input id="salaryAmount" type="number" min="1" placeholder="Amount"></div>
+        <div><label>Salary Month *</label><input id="salaryMonth" type="month"></div>
+        <div><label>Method</label><select id="salaryMethod"><option>Bank Transfer</option><option>Mobile Money</option><option>Cash</option></select></div>
+        <div><label>Reference</label><input id="salaryReference" placeholder="Optional ref"></div>
+      </div>
+      <button onclick="recordSalary()">Record Salary Payment</button>
+      <div id="payrollMessage"></div>
+    </div>
+
+    <div class="card">
+      <h3>Salary Disbursement History</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Staff Member</th><th>Month</th><th>Amount</th><th>Method</th><th>Reference</th></tr></thead>
+          <tbody id="payrollBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: ACADEMICS -->
+  <div id="page-academics" class="page-section hidden">
+    <div class="card" style="border-left: 4px solid var(--orange)">
+      <h2>📚 Subject Setup & Registration</h2>
+      <p style="color:var(--muted);font-size:13px;margin-bottom:14px">Register custom additional subjects or configure school offerings.</p>
+      <div class="form-grid">
+        <div><label>New Subject Name *</label><input id="newSubjectName" placeholder="e.g. Computer Science / Luganda"></div>
+        <div>
+          <label>Category / Level</label>
+          <select id="newSubjectCategory">
+            <option value="O-Level">O-Level Subject</option>
+            <option value="A-Level">A-Level Subject</option>
+            <option value="Primary">Primary Subject</option>
+          </select>
+        </div>
+      </div>
+      <button onclick="addCustomSubject()">Add Subject to Grading List</button>
+      <div id="subjectMessage"></div>
+    </div>
+
+    <div class="card" style="border-left: 4px solid var(--primary)">
+      <h2>👩‍🏫 Subject Teacher Marks Entry Portal (Comprehensive Subjects)</h2>
+      <p style="color:var(--muted);font-size:13px;margin-bottom:14px">Subject teachers can log marks directly for any of the comprehensive school subjects.</p>
+      <div class="form-grid">
+        <div><label>Select Subject *</label><select id="teacherSubject"></select></div>
+        <div><label>Filter Class *</label><select id="teacherClassFilter" onchange="renderTeacherStudents()"><option value="">Choose Class</option></select></div>
+        <div><label>Select Student *</label><select id="teacherStudentSelect"></select></div>
+        <div><label>Subject Mark (Out of 100) *</label><input id="teacherMarkInput" type="number" min="0" max="100" placeholder="0-100"></div>
+      </div>
+      <div><label>Subject Teacher Remarks</label><input id="teacherRemarksInput" placeholder="Good grasp of concepts..."></div>
+      <button style="margin-top:12px" onclick="saveSubjectMark()">Submit / Update Subject Mark</button>
+      <div id="teacherMarkMessage"></div>
+    </div>
+
+    <div class="card">
+      <h2>Full Term Report Card & General Academics (S.1 - S.6)</h2>
+      <div class="form-grid">
+        <div><label>Class Filter</label><select id="acadClassFilter" onchange="renderAcadStudents()"><option value="">Choose Class</option></select></div>
+        <div><label>Student *</label><select id="acadStudentSelect"></select></div>
+      </div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+      <h3>Subject Scores Entry</h3>
+      <div id="dynamicSubjectInputsForm" class="form-grid"></div>
+      <div class="form-grid">
+        <div><label>Class Teacher Remarks</label><input id="acadTeacherRemarks" placeholder="Good performance..."></div>
+        <div><label>Headteacher Remarks</label><input id="acadHeadRemarks" placeholder="Promoted to next class..."></div>
+      </div>
+      <button onclick="saveAcademics()">Save Full Report Card & Print</button>
+      <div id="acadMessage"></div>
+    </div>
+
+    <div class="card">
+      <h3>Saved Academic Reports</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Term</th><th>Student Name</th><th>Class</th><th>Subjects Recorded</th><th>Total Score</th><th>Actions</th></tr></thead>
+          <tbody id="acadBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: REPORTS -->
+  <div id="page-reports" class="page-section hidden">
+    <div class="card">
+      <h2>Reports & Data Exports</h2>
+      <p style="color:var(--muted);font-size:13px;margin-bottom:16px">Download system logs as CSV files for spreadsheet applications or print complete summaries.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <button onclick="exportCSV('students')">Export Students CSV</button>
+        <button onclick="exportCSV('payments')">Export Payments CSV</button>
+        <button onclick="exportCSV('expenses')">Export Expenses CSV</button>
+        <button onclick="exportCSV('staff')">Export Staff CSV</button>
+        <button onclick="exportCSV('academics')">Export Academics CSV</button>
+        <button class="secondary" onclick="window.print()">Print Report Page</button>
+      </div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+      <h3 id="schoolInfoTitle">School Details</h3>
+      <div id="schoolTemplatePreview" style="margin-bottom:12px"></div>
+      <p id="schoolInfoText" class="small"></p>
+    </div>
+  </div>
+
+</div>
+
+</content>
+</div>
+
+<script>
+const SUPABASE_URL="https://tmefeqwtmtxtzrbchzuu.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_qtxVou_FOx-80AjF4flnuQ_o2Chl6Pc";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+
+let currentUser=null,currentSchoolId=null;
+let currentTerm = localStorage.getItem("ussm_current_term") || "Term 1, 2026";
+let schools=[],students=[],payments=[],staff=[],salaries=[],expenses=[],academics=[];
+let customSubjects = JSON.parse(localStorage.getItem("ussm_custom_subjects") || "null") || [
+  {id:"math", name:"Mathematics"},
+  {id:"eng", name:"English Language"},
+  {id:"physics", name:"Physics"},
+  {id:"chem", name:"Chemistry"},
+  {id:"bio", name:"Biology"},
+  {id:"history", name:"History"},
+  {id:"lit", name:"Literature"},
+  {id:"runyankore", name:"Runyankore"},
+  {id:"entrepreneurship", name:"Entrepreneurship"},
+  {id:"agric", name:"Agriculture"},
+  {id:"fineart", name:"Fine Art"},
+  {id:"geography", name:"Geography"},
+  {id:"cre", name:"CRE"},
+  {id:"kiswahili", name:"Kiswahili"},
+  {id:"ict", name:"ICT (Information & Communication Tech)"}
+];
+
+let financesUnlocked = false;
+const ALLOWED_CLASSES=["S.1","S.2","S.3","S.4","S.5","S.6"];
+
+const $=id=>document.getElementById(id);
+const money=n=>"UGX "+Number(n||0).toLocaleString("en-UG");
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function getTemplateLayout(schoolId) {
+  try {
+    const raw = localStorage.getItem("ussm_tpl_layout_" + schoolId);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      top: Number(parsed.top ?? 24),
+      left: Number(parsed.left ?? 6),
+      width: Number(parsed.width ?? 88),
+      fontSize: Number(parsed.fontSize ?? 10.5),
+      photoTop: Number(parsed.photoTop ?? 11),
+      photoLeft: Number(parsed.photoLeft ?? 78),
+      showZeroRows: Boolean(parsed.showZeroRows ?? false)
+    };
+  } catch {
+    return { top: 24, left: 6, width: 88, fontSize: 10.5, photoTop: 11, photoLeft: 78, showZeroRows: false };
+  }
+}
+
+async function readFileAsDataURL(file, { maxWidth = 1200, quality = 0.78, maxBytes = 1500000 } = {}) {
+  if (!file) return null;
+
+  if (!file.type.startsWith("image/")) {
+    if (file.size > maxBytes) {
+      throw new Error("Template file is too large for direct upload. Use an image (JPG/PNG) under 1.5 MB.");
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Could not read template file."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Invalid image file."));
+    el.src = dataUrl;
+  });
+
+  const scale = Math.min(1, maxWidth / (img.width || maxWidth));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.width * scale));
+  canvas.height = Math.max(1, Math.round(img.height * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const outputType = file.type === "image/png" ? "image/png" : "image/jpeg";
+  return canvas.toDataURL(outputType, quality);
+}
+
+$("studentPassport")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  const img = $("passportPreview");
+  if (!file || !img) return;
+  try {
+    img.src = await readFileAsDataURL(file, { maxWidth: 360, quality: 0.82 });
+    img.classList.remove("hidden");
+  } catch {}
+});
+
+function readableDate(val){
+  if(!val)return "—";
+  const d=new Date(val);
+  return Number.isNaN(d.getTime())?String(val):d.toLocaleString("en-UG",{dateStyle:"medium",timeStyle:"short"});
+}
+
+function showPage(id){
+  document.querySelectorAll(".page-section").forEach(p=>p.classList.add("hidden"));
+  $("page-"+id).classList.remove("hidden");
+  document.querySelectorAll("#mainNav button").forEach(b=>b.classList.toggle("active",b.dataset.page===id));
+  if(id==="classes"){renderClasses();renderClassStudents();}
+  if(id==="academics"){renderSubjectDropdowns();renderDynamicSubjectInputs();renderAcadClassSelect();renderAcadStudents();renderTeacherClassSelect();}
+  if(id==="payments"){renderStudentSelect();renderCommStudentSelect();}
+}
+
+function message(id,text,error=false){
+  $(id).innerHTML='<div class="msg '+(error?'error':'success')+'">'+(error?'⚠️ ':'✅ ')+esc(text)+'</div>';
+  setTimeout(()=>$(id).innerHTML="",6000);
+}
+
+// DASHBOARD PASSWORD SECURITY FUNCTIONS
+function unlockFinances(){
+  const pwd = $("financePassword").value.trim();
+  if(pwd === "bursar2026" || pwd === "admin123" || pwd === "headteacher"){
+    financesUnlocked = true;
+    $("financeUnlockBox").classList.add("hidden");
+    $("financeLockBadge").classList.remove("hidden");
+    renderDashboard();
+    alert("✅ Financial records successfully unlocked.");
+  } else {
+    alert("❌ Incorrect security password. (Try bursar2026 or admin123)");
+  }
+}
+
+function lockFinances(){
+  financesUnlocked = false;
+  $("financePassword").value = "";
+  $("financeUnlockBox").classList.remove("hidden");
+  $("financeLockBadge").classList.add("hidden");
+  renderDashboard();
+}
+
+// LEVEL & BIODATA TOGGLES
+function toggleLevelFields(){
+  const lvl = $("studentLevel").value;
+  const combGroup = $("alevelCombGroup");
+  if(lvl === "A-Level"){
+    combGroup.classList.remove("hidden");
+  } else {
+    combGroup.classList.add("hidden");
+    $("studentCombination").value = "";
+  }
+}
+
+// AUTOMATED COMMUNICATIONS & BROADCASTS
+function toggleCommTarget(){
+  const scope = $("commScope").value;
+  const classWrap = $("commClassGroupWrapper");
+  const studentWrap = $("commStudentGroupWrapper");
+  classWrap.classList.add("hidden");
+  studentWrap.classList.add("hidden");
+
+  if(scope === "class"){
+    classWrap.classList.remove("hidden");
+  } else if(scope === "single"){
+    studentWrap.classList.remove("hidden");
+    renderCommStudentSelect();
+  }
+}
+
+function renderCommStudentSelect(){
+  const sel = $("commTargetStudent");
+  if(!sel) return;
+  const list = activeStudents();
+  sel.innerHTML = list.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.admission_no)+" - "+esc(s.full_name)+" ("+esc(s.class_name)+")</option>").join("") || '<option value="">No students found</option>';
+}
+
+function dispatchParentCommunication(){
+  const channel = $("commChannel").value;
+  const scope = $("commScope").value;
+  const targetClass = $("commTargetClass").value;
+  const targetStudentId = $("commTargetStudent").value;
+  const subject = $("commSubject").value.trim();
+  const body = $("commMessageBody").value.trim();
+
+  if(!body){alert("Please enter message body content.");return;}
+
+  const sch = schools.find(x=>x.id===currentSchoolId);
+  const schoolName = sch?.name || "School";
+
+  let recipients = [];
+  if(scope === "school"){
+    recipients = activeStudents();
+  } else if(scope === "class"){
+    recipients = activeStudents().filter(s => String(s.class_name||"").trim() === targetClass);
+  } else if(scope === "single"){
+    const st = students.find(x=>String(x.id)===String(targetStudentId));
+    if(st) recipients = [st];
+  }
+
+  if(!recipients.length){
+    alert("No students/parents found for the selected recipient filter.");
+    return;
+  }
+
+  let countTriggered = 0;
+  if(channel === "whatsapp"){
+    const validRecipients = recipients.filter(s => s.parent_whatsapp && String(s.parent_whatsapp).replace(/\D/g,"").length >= 9);
+    if(!validRecipients.length){alert("None of the selected recipients have a valid WhatsApp phone number.");return;}
+    if(!confirm("Ready to open WhatsApp tabs for " + validRecipients.length + " parents?")) return;
+
+    validRecipients.forEach((s, idx) => {
+      const phone = String(s.parent_whatsapp).replace(/\D/g,"");
+      const text = "*" + (subject || "SCHOOL CIRCULAR") + "*\n" +
+                   "School: " + schoolName + "\n" +
+                   "Student: " + s.full_name + " (" + s.class_name + ")\n\n" +
+                   body + "\n\nRegards, " + schoolName;
+      setTimeout(() => {
+        window.open("https://wa.me/" + phone + "?text=" + encodeURIComponent(text), "_blank");
+      }, idx * 500);
+      countTriggered++;
+    });
+  } else {
+    const validRecipients = recipients.filter(s => s.parent_email && s.parent_email.includes("@"));
+    if(!validRecipients.length){alert("None of the selected recipients have a valid parent email address recorded.");return;}
+    
+    const emails = validRecipients.map(s => s.parent_email).join(",");
+    const mailtoLink = "mailto:" + emails + "?subject=" + encodeURIComponent(subject || "School Circular - " + schoolName) + "&body=" + encodeURIComponent(body);
+    window.location.href = mailtoLink;
+    countTriggered = validRecipients.length;
+  }
+
+  message("commMessageStatus", "Successfully dispatched communication to " + countTriggered + " parents!");
+  alert("✅ Communication dispatched successfully!");
+}
+
+function addCustomSubject(){
+  const name = $("newSubjectName").value.trim();
+  const category = $("newSubjectCategory").value;
+  if(!name){message("subjectMessage","Enter subject name.",true);return;}
+  const id = name.toLowerCase().replace(/[^a-z0-9]/g,"_");
+  if(customSubjects.some(s=>s.id===id)){message("subjectMessage","Subject already exists.",true);return;}
+  
+  customSubjects.push({id, name: name + " (" + category + ")"});
+  localStorage.setItem("ussm_custom_subjects", JSON.stringify(customSubjects));
+  $("newSubjectName").value = "";
+  renderSubjectDropdowns();
+  renderDynamicSubjectInputs();
+  message("subjectMessage","Subject added successfully!");
+  alert("✅ Subject added successfully!");
+}
+
+function renderSubjectDropdowns(){
+  const sel = $("teacherSubject");
+  if(!sel) return;
+  sel.innerHTML = customSubjects.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("");
+}
+
+function renderDynamicSubjectInputs(){
+  const container = $("dynamicSubjectInputsForm");
+  if(!container) return;
+  container.innerHTML = customSubjects.map(s=>'<div><label>'+esc(s.name)+'</label><input id="mark_'+s.id+'" type="number" min="0" max="100" placeholder="0-100" value="0"></div>').join("");
+}
+
+async function signUp(){
+  const email=$("email").value.trim(), password=$("password").value;
+  if(!email||password.length<6){message("authMessage","Enter valid email and password (min 6 chars).",true);return;}
+  const {data,error}=await db.auth.signUp({email,password});
+  if(error){message("authMessage",error.message,true);return;}
+  if(data.session)await startApp(data.session.user);
+  else message("authMessage","Account created successfully. You can now sign in.");
+}
+
+async function signIn(){
+  const email=$("email").value.trim(), password=$("password").value;
+  if(!email||!password){message("authMessage","Enter email and password.",true);return;}
+  const {data,error}=await db.auth.signInWithPassword({email,password});
+  if(error){message("authMessage",error.message,true);return;}
+  await startApp(data.user);
+}
+
+async function signOut(){
+  await db.auth.signOut();
+  currentUser=null;currentSchoolId=null;
+  $("app").classList.add("hidden");
+  $("loginScreen").classList.remove("hidden");
+}
+
+async function startApp(user){
+  currentUser=user;
+  $("userNameDisplay").textContent=user.email.split("@")[0];
+  $("userAvatar").textContent=user.email[0].toUpperCase();
+  $("loginScreen").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("currentDateStr").textContent=new Date().toLocaleDateString("en-US",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+  
+  $("termSelect").value = currentTerm;
+  $("dashTermDisplay").textContent = currentTerm;
+
+  await loadSchools();
+}
+
+async function loadSchools(){
+  let schoolsData = [];
+  
+  if(currentUser.email === "mukuruanold5@gmail.com"){
+    let res = await db.from("schools").select("id, name, badge_url, report_template_url");
+    if(res.error && /column/i.test(res.error.message)){
+      res = await db.from("schools").select("id, name");
+    }
+    if(res.error){message("schoolMessage","Could not load schools: "+res.error.message,true);return;}
+    schoolsData = (res.data||[]).map(s => ({
+      id: s.id,
+      name: s.name,
+      badge_url: s.badge_url || null,
+      report_template_url: s.report_template_url || null,
+      role: "admin"
+    }));
+  } else {
+    let res = await db.from("school_members")
+      .select("school_id, role, schools(id, name, badge_url, report_template_url)")
+      .eq("user_id", currentUser.id);
+    if(res.error && /column/i.test(res.error.message)){
+      res = await db.from("school_members")
+        .select("school_id, role, schools(id, name)")
+        .eq("user_id", currentUser.id);
+    }
+    if(res.error){message("schoolMessage","Could not load schools: "+res.error.message,true);return;}
+    schoolsData = (res.data||[]).map(r => ({
+      id: r.school_id,
+      name: r.schools?.name || "School",
+      badge_url: r.schools?.badge_url || null,
+      report_template_url: r.schools?.report_template_url || null,
+      role: r.role
+    })).filter(s => s.id);
+  }
+
+  schools = schoolsData;
+  $("schoolSelect").innerHTML = schools.map(s => '<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("");
+  
+  if(!schools.length){
+    currentSchoolId = null; clearTables();
+    $("schoolMessage").innerHTML = '<div class="msg error">No school linked. Create one below with a badge and report template!</div>';
+    return;
+  }
+  
+  currentSchoolId = schools[0].id; 
+  $("schoolSelect").value = currentSchoolId;
+  await refreshAll();
+}
+
+async function createSchool(){
+  const name=$("newSchoolName").value.trim();
+  const badgeFile=$("newSchoolBadge").files[0];
+  const templateFile=$("newSchoolTemplate").files[0];
+
+  if(!name){message("schoolMessage","Enter a school name.",true);return;}
+  if(!badgeFile){message("schoolMessage","Please upload the school badge image.",true);return;}
+  if(!templateFile){message("schoolMessage","Please upload the school report card template.",true);return;}
+
+  let badge_url = null;
+  let report_template_url = null;
+  try {
+    badge_url = await readFileAsDataURL(badgeFile, { maxWidth: 400, quality: 0.85 });
+    report_template_url = await readFileAsDataURL(templateFile, { maxWidth: 1240, quality: 0.72 });
+  } catch(e) {
+    message("schoolMessage", e?.message || "Failed to process uploaded badge or report template.", true);
+    return;
+  }
+
+  const {data:sch,error}=await db.from("schools")
+    .insert({name,created_by:currentUser.id,badge_url,report_template_url})
+    .select("id,name,badge_url,report_template_url")
+    .single();
+  if(error){message("schoolMessage","Failed to save school uploads: "+error.message,true);return;}
+  const memRes = await db.from("school_members").insert({school_id:sch.id,user_id:currentUser.id,role:"admin"});
+  if(memRes.error){message("schoolMessage","School saved, but member link failed: "+memRes.error.message,true);return;}
+  $("newSchoolName").value="";
+  $("newSchoolBadge").value="";
+  $("newSchoolTemplate").value="";
+  await loadSchools();
+  alert("School created successfully with badge and report card template!");
+}
+
+async function deleteActiveSchool(){
+  if(!currentSchoolId) {
+    alert("No school selected!");
+    return;
+  }
+  
+  const sch = schools.find(s => s.id === currentSchoolId);
+  const schoolName = sch ? sch.name : "this school";
+
+  if(!confirm("Are you sure you want to PERMANENTLY delete " + schoolName + "? This will erase all its students, payments, staff, and records completely.")) {
+    return;
+  }
+
+  const { error } = await db.from("schools").delete().eq("id", currentSchoolId);
+
+  if(error){
+    alert("Failed to delete school: " + error.message);
+    return;
+  }
+
+  alert("✅ School deleted successfully!");
+  await loadSchools();
+}
+
+async function changeSchool(){
+  currentSchoolId=$("schoolSelect").value;
+  await refreshAll();
+}
+
+async function changeTerm(){
+  currentTerm=$("termSelect").value;
+  localStorage.setItem("ussm_current_term", currentTerm);
+  $("dashTermDisplay").textContent=currentTerm;
+  await refreshAll();
+}
+
+function clearTables(){
+  students=[];payments=[];staff=[];salaries=[];expenses=[];academics=[];
+  renderAll();
+}
+
+async function refreshAll(){
+  if(!currentSchoolId)return;
+  const res=await Promise.all([
+    db.from("students").select("*").eq("school_id",currentSchoolId),
+    db.from("payments").select("*").eq("school_id",currentSchoolId).order("paid_at",{ascending:false}),
+    db.from("staff").select("*").eq("school_id",currentSchoolId),
+    db.from("salary_payments").select("*").eq("school_id",currentSchoolId).order("paid_at",{ascending:false}),
+    db.from("expenses").select("*").eq("school_id",currentSchoolId).order("date",{ascending:false}),
+    db.from("academics").select("*").eq("school_id",currentSchoolId).eq("term",currentTerm)
+  ]);
+  students=res[0].data||[];
+  payments=res[1].data||[];
+  staff=res[2].data||[];
+  salaries=res[3].data||[];
+  expenses=res[4].data||[];
+  academics=res[5].data||[];
+  renderAll();
+}
+
+function renderAll(){
+  renderDashboard();
+  renderStudents();
+  renderArchived();
+  renderClasses();
+  renderStudentSelect();
+  renderPayments();
+  renderExpenses();
+  renderStaff();
+  renderStaffSelect();
+  renderPayroll();
+  renderAcadClassSelect();
+  renderAcadStudents();
+  renderTeacherClassSelect();
+  renderAcademicsTable();
+  renderSubjectDropdowns();
+  renderDynamicSubjectInputs();
+  renderCommStudentSelect();
+  const sch=schools.find(x=>x.id===currentSchoolId);
+  if(sch){
+    $("sidebarSchoolName").textContent=sch.name;
+    const badgeEl = $("sidebarSchoolBadge");
+    if(sch.badge_url){
+      badgeEl.src = sch.badge_url;
+      badgeEl.classList.remove("hidden");
+    } else {
+      badgeEl.removeAttribute("src");
+      badgeEl.classList.add("hidden");
+    }
+    $("schoolInfoTitle").textContent="School: "+sch.name;
+    $("schoolTemplatePreview").innerHTML = sch.report_template_url && sch.report_template_url.startsWith("data:image")
+      ? '<img src="'+sch.report_template_url+'" alt="Report Card Template" style="max-height:180px;border:1px solid var(--line);border-radius:6px">'
+      : (sch.report_template_url ? '<span class="pill pill-s1">PDF Report Template Uploaded</span>' : '');
+    $("schoolInfoText").textContent="Connected Administrator Account: "+currentUser?.email;
+  }
+}
+
+function activeStudents(){return students.filter(s=>String(s.status||"Active").toLowerCase()!=="archived");}
+function expected(s){return Number(s.fees_expected??s.fee_expected??0);}
+function paid(sid){return payments.filter(p=>String(p.student_id)===String(sid)).reduce((a,p)=>a+Number(p.amount||0),0);}
+function balance(s){return Math.max(0,expected(s)-paid(s.id));}
+function staffExpected(st){return Number(st.monthly_salary||0);}
+function staffPaid(stid){return salaries.filter(p=>String(p.staff_id)===String(stid)).reduce((a,p)=>a+Number(p.amount||0),0);}
+function staffBalance(st){return Math.max(0,staffExpected(st)-staffPaid(st.id));}
+function receiptNo(p){return p.receipt_no||("RCP-"+String(p.id||"").slice(-8).toUpperCase());}
+
+function renderDashboard(){
+  const list=activeStudents();
+  const exp=list.reduce((a,s)=>a+expected(s),0);
+  const col=list.reduce((a,s)=>a+paid(s.id),0);
+  const totalExp=expenses.reduce((a,e)=>a+Number(e.amount||0),0);
+  const totalSal=salaries.reduce((a,s)=>a+Number(s.amount||0),0);
+  const netCash=col - (totalExp + totalSal);
+
+  $("statStudents").textContent=list.length;
+
+  if(financesUnlocked){
+    $("statExpected").textContent=money(exp);
+    $("statCollected").textContent=money(col);
+    $("statCollectionRate").textContent=exp>0?Math.round((col/exp)*100)+"% of target":"0% target";
+    $("statCashflow").textContent=money(netCash);
+  } else {
+    $("statExpected").textContent="🔒 Locked";
+    $("statCollected").textContent="🔒 Locked";
+    $("statCollectionRate").textContent="Secured";
+    $("statCashflow").textContent="🔒 Locked";
+  }
+
+  $("dashboardClassesBody").innerHTML=ALLOWED_CLASSES.map(c=>{
+    const members=list.filter(s=>String(s.class_name||"").trim()===c);
+    const ex=members.reduce((a,s)=>a+expected(s),0);
+    const cl=members.reduce((a,s)=>a+paid(s.id),0);
+    return '<tr><td><span class="pill pill-'+c.toLowerCase().replace(".","")+'">'+c+'</span></td><td>'+members.length+' Students</td><td>'+(financesUnlocked?money(ex):'🔒 Locked')+'</td><td>'+(financesUnlocked?money(cl):'🔒 Locked')+'</td><td><span class="pill" style="background:#d1fae5;color:#065f46">Active</span></td></tr>';
+  }).join("");
+}
+
+function renderStudents(){
+  const q=($("studentSearch")?.value||"").toLowerCase();
+  const list=activeStudents().filter(s=>[s.admission_no,s.full_name,s.class_name].some(v=>String(v||"").toLowerCase().includes(q)));
+  $("studentsBody").innerHTML=list.map(s=>{
+    const thumb = s.passport_url ? '<img src="'+s.passport_url+'" class="passport-thumb" alt="Passport">' : '';
+    return '<tr><td>'+esc(s.admission_no)+'</td><td style="font-weight:600">'+thumb+esc(s.full_name)+'</td><td>'+esc(s.education_level||"O-Level")+' / <span class="pill pill-'+String(s.class_name||"s1").toLowerCase().replace(".","")+'">'+esc(s.class_name)+'</span></td><td>'+esc(s.gender||"—")+' / '+esc(s.dob||"—")+'</td><td>'+esc(s.residence||"Day")+'</td><td>'+money(expected(s))+'</td><td>'+money(paid(s.id))+'</td><td><div class="actions"><button class="secondary" onclick="editStudent(\''+s.id+'\')">Edit</button><button class="secondary" onclick="archiveStudent(\''+s.id+'\')">Archive</button><button class="danger" onclick="deleteStudent(\''+s.id+'\')">Delete</button></div></td></tr>';
+  }).join("")||'<tr><td colspan="8">No students registered yet.</td></tr>';
+}
+
+function editStudent(id){
+  const s=students.find(x=>String(x.id)===String(id));
+  if(!s)return;
+  $("editStudentId").value=s.id;
+  $("existingPassportUrl").value=s.passport_url||"";
+  $("admission").value=s.admission_no||"";
+  $("studentName").value=s.full_name||"";
+  $("studentLevel").value=s.education_level||"O-Level";
+  toggleLevelFields();
+  $("studentClass").value=s.class_name||"S.1";
+  $("studentDob").value=s.dob||"";
+  $("studentGender").value=s.gender||"Female";
+  $("studentResidence").value=s.residence||"Day";
+  $("studentCombination").value=s.subject_combination||"";
+  $("expectedFees").value=expected(s);
+  $("parentWhatsApp").value=s.parent_whatsapp||"";
+  $("parentEmail").value=s.parent_email||"";
+  $("studentPassport").value="";
+  const preview = $("passportPreview");
+  if(s.passport_url){preview.src=s.passport_url;preview.classList.remove("hidden");}
+  else{preview.removeAttribute("src");preview.classList.add("hidden");}
+  $("studentFormTitle").textContent="Edit Student: "+s.full_name;
+  $("cancelStudentEdit").classList.remove("hidden");
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function resetStudentForm(){
+  $("editStudentId").value="";
+  $("existingPassportUrl").value="";
+  $("admission").value="";
+  $("studentName").value="";
+  $("studentLevel").value="O-Level";
+  toggleLevelFields();
+  $("studentClass").value="S.1";
+  $("studentDob").value="";
+  $("studentGender").value="Female";
+  $("studentResidence").value="Day";
+  $("studentCombination").value="";
+  $("expectedFees").value="0";
+  $("parentWhatsApp").value="";
+  $("parentEmail").value="";
+  $("studentPassport").value="";
+  const preview = $("passportPreview");
+  preview.removeAttribute("src");
+  preview.classList.add("hidden");
+  $("studentFormTitle").textContent="Student Registration & Extended Biodata";
+  $("cancelStudentEdit").classList.add("hidden");
+  $("studentMessage").innerHTML="";
+}
+
+async function saveStudent(){
+  const editId=$("editStudentId").value;
+  const admission_no=$("admission").value.trim();
+  const full_name=$("studentName").value.trim();
+  const education_level=$("studentLevel").value;
+  const class_name=$("studentClass").value;
+  const dob=$("studentDob").value;
+  const gender=$("studentGender").value;
+  const residence=$("studentResidence").value;
+  const subject_combination=$("studentCombination").value.trim();
+  const fees=Number($("expectedFees").value||0);
+  const parent_whatsapp=$("parentWhatsApp").value.trim();
+  const parent_email=$("parentEmail").value.trim();
+  const passportFile=$("studentPassport").files[0];
+
+  if(!admission_no||!full_name){message("studentMessage","Enter admission number and full name.",true);return;}
+
+  let passport_url = $("existingPassportUrl").value || null;
+  if(passportFile){
+    try {
+      passport_url = await readFileAsDataURL(passportFile, { maxWidth: 360, quality: 0.82 });
+    } catch(e) {
+      message("studentMessage", e?.message || "Failed to process student passport photo.", true);
+      return;
+    }
+  }
+
+  const payload={
+    school_id:currentSchoolId,
+    admission_no,
+    full_name,
+    education_level,
+    class_name,
+    dob:dob||null,
+    gender,
+    residence,
+    subject_combination:subject_combination||null,
+    fees_expected:fees,
+    parent_whatsapp:parent_whatsapp||null,
+    parent_email:parent_email||null,
+    passport_url
+  };
+
+  let error=null;
+  if(editId){
+    let res=await db.from("students").update(payload).eq("id",editId).eq("school_id",currentSchoolId);
+    if(res.error&&/column/i.test(res.error.message)){
+      const fallback={...payload};
+      delete fallback.passport_url;
+      res=await db.from("students").update(fallback).eq("id",editId).eq("school_id",currentSchoolId);
+    }
+    error=res.error;
+  }else{
+    payload.status="Active";
+    let res=await db.from("students").insert(payload).select().single();
+    if(res.error&&/column/i.test(res.error.message)){
+      const fallback={...payload};
+      delete fallback.fees_expected;fallback.fee_expected=fees;
+      delete fallback.passport_url;
+      res=await db.from("students").insert(fallback).select().single();
+    }
+    error=res.error;
+  }
+  if(error){message("studentMessage",error.message,true);return;}
+  resetStudentForm();
+  await refreshAll();
+  const successText = editId ? "Student updated successfully!" : "Student registered successfully!";
+  message("studentMessage", successText);
+  alert("✅ " + successText);
+}
+
+async function archiveStudent(id){
+  if(!confirm("Archive this student?"))return;
+  const {error}=await db.from("students").update({status:"Archived"}).eq("id",id).eq("school_id",currentSchoolId);
+  if(error){alert("Error archiving student: "+error.message);return;}
+  await refreshAll();
+}
+
+async function restoreStudent(id){
+  const {error}=await db.from("students").update({status:"Active"}).eq("id",id).eq("school_id",currentSchoolId);
+  if(error){alert("Error restoring student: "+error.message);return;}
+  await refreshAll();
+}
+
+async function deleteStudent(id){
+  const s=students.find(x=>String(x.id)===String(id));
+  if(!s)return;
+  if(!confirm("Permanently delete "+s.full_name+" AND all their payment history & academic records? This cannot be undone."))return;
+
+  const payRes = await db.from("payments").delete().eq("student_id",id).eq("school_id",currentSchoolId);
+  if(payRes.error){alert("Failed to delete student payment history: "+payRes.error.message);return;}
+
+  const acadRes = await db.from("academics").delete().eq("student_id",id).eq("school_id",currentSchoolId);
+  if(acadRes.error){alert("Failed to delete student academic records: "+acadRes.error.message);return;}
+
+  const {error}=await db.from("students").delete().eq("id",id).eq("school_id",currentSchoolId);
+  if(error){alert("Failed to delete student record: "+error.message);return;}
+  
+  await refreshAll();
+}
+
+async function promoteClasses(){
+  if(!confirm("Promote all active students to their next class level (S.1->S.2, S.2->S.3, S.3->S.4, S.4->S.5, S.5->S.6)? S.6 students will need manual graduation."))return;
+  const mapClass={"S.1":"S.2","S.2":"S.3","S.3":"S.4","S.4":"S.5","S.5":"S.6"};
+  let count=0;
+  for(let s of activeStudents()){
+    if(mapClass[s.class_name]){
+      await db.from("students").update({class_name:mapClass[s.class_name]}).eq("id",s.id).eq("school_id",currentSchoolId);
+      count++;
+    }
+  }
+  await refreshAll();
+  alert("✅ Successfully promoted "+count+" students to their next classes!");
+}
+
+async function graduateCandidates(){
+  if(!confirm("Graduate and archive all S.4 and S.6 candidates?"))return;
+  let count=0;
+  for(let s of activeStudents()){
+    if(s.class_name==="S.4" || s.class_name==="S.6"){
+      await db.from("students").update({status:"Archived"}).eq("id",s.id).eq("school_id",currentSchoolId);
+      count++;
+    }
+  }
+  await refreshAll();
+  alert("✅ Successfully graduated and archived "+count+" candidates!");
+}
+
+function renderArchived(){
+  const list=students.filter(s=>String(s.status||"Active").toLowerCase()==="archived");
+  $("archivedBody").innerHTML=list.map(s=>'<tr><td>'+esc(s.admission_no)+'</td><td>'+esc(s.full_name)+'</td><td>'+esc(s.class_name)+'</td><td>'+money(expected(s))+'</td><td><div class="actions"><button class="secondary" onclick="restoreStudent(\''+s.id+'\')">Restore</button><button class="danger" onclick="deleteStudent(\''+s.id+'\')">Delete Permanently</button></div></td></tr>').join("")||'<tr><td colspan="5">No archived or graduated students.</td></tr>';
+}
+
+function renderClasses(){
+  renderClassStudents();
+}
+
+function renderClassStudents(){
+  const sel=$("classFilter")?.value||"";
+  const q=($("classStudentSearch")?.value||"").toLowerCase();
+  const list=activeStudents().filter(s=>(!sel||String(s.class_name||"").trim()===sel)&&[s.admission_no,s.full_name].some(v=>String(v||"").toLowerCase().includes(q)));
+  $("classStudentsBody").innerHTML=list.map(s=>'<tr><td>'+esc(s.admission_no)+'</td><td style="font-weight:600">'+esc(s.full_name)+'</td><td>'+esc(s.class_name)+'</td><td>'+money(expected(s))+'</td><td>'+money(paid(s.id))+'</td><td>'+money(balance(s))+'</td></tr>').join("")||'<tr><td colspan="6">No students found.</td></tr>';
+}
+
+function renderPaymentClass(){
+  const el=$("paymentClass");if(!el)return;
+  const old=el.value;
+  el.innerHTML='<option value="">All Classes</option>'+ALLOWED_CLASSES.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("");
+  if(ALLOWED_CLASSES.includes(old))el.value=old;
+}
+
+function renderStudentSelect(){
+  renderPaymentClass();
+
+  const sel = $("paymentClass")?.value || "";
+  const searchQ = ($("paymentSearchInput")?.value || "").toLowerCase();
+
+  const list = activeStudents().filter(s => {
+    const matchesClass = !sel || String(s.class_name || "").trim() === sel;
+    const matchesSearch = !searchQ || [s.admission_no, s.full_name].some(v => String(v || "").toLowerCase().includes(searchQ));
+    return matchesClass && matchesSearch;
+  });
+
+  $("paymentStudent").innerHTML=list.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.admission_no)+" - "+esc(s.full_name)+" ("+esc(s.class_name)+") - Balance: "+money(balance(s))+'</option>').join("") || '<option value="">No students found</option>';
+}
+
+async function recordPayment(){
+  const student_id=$("paymentStudent").value;
+  const amount=Number($("paymentAmount").value);
+  const method=$("paymentMethod").value;
+  const reference=$("paymentReference").value.trim();
+
+  if(!student_id||!amount||amount<=0){message("paymentMessage","Select student and enter valid amount.",true);return;}
+  const {data,error}=await db.from("payments").insert({school_id:currentSchoolId,student_id,amount,method,reference:reference||null,paid_at:new Date().toISOString()}).select().single();
+  if(error){message("paymentMessage",error.message,true);return;}
+  
+  const studentObj = students.find(x=>String(x.id)===String(student_id));
+  $("paymentAmount").value="";$("paymentReference").value="";
+  await refreshAll();
+  const successText = "Fees payment recorded successfully for " + (studentObj?.full_name || "student") + " (" + money(amount) + ")!";
+  message("paymentMessage", successText);
+  alert("✅ " + successText);
+  
+  if(confirm("Print fee payment receipt?"))printReceipt(data);
+  if(studentObj?.parent_whatsapp && confirm("Send WhatsApp notification to parent?"))sendWhatsAppPayment(studentObj, data);
+}
+
+function sendWhatsAppPayment(s, p){
+  const phone = String(s.parent_whatsapp || "").replace(/\D/g,"");
+  if(!phone){alert("Parent WhatsApp number is missing for this student.");return;}
+  const sch = schools.find(x=>x.id===currentSchoolId);
+  const schoolName = sch?.name || "School";
+  
+  const text = "FEES PAYMENT CONFIRMATION\n" +
+               "School: *" + schoolName + "*\n" +
+               "Student: " + s.full_name + " (" + s.admission_no + ")\n" +
+               "Class: " + s.class_name + "\n" +
+               "Amount Paid: " + money(p.amount) + "\n" +
+               "Total Paid: " + money(paid(s.id)) + "\n" +
+               "Balance Remaining: *" + money(balance(s)) + "*\n" +
+               "Receipt No: " + receiptNo(p) + "\n" +
+               "Date: " + readableDate(p.paid_at) + "\n\n" +
+               "Thank you for choosing *" + schoolName + "*";
+
+  window.open("https://wa.me/" + phone + "?text=" + encodeURIComponent(text), "_blank");
+}
+
+function whatsappById(id){
+  const p = payments.find(x=>String(x.id)===String(id));
+  const s = p && students.find(x=>String(x.id)===String(p.student_id));
+  if(p && s) sendWhatsAppPayment(s, p);
+}
+
+function renderPayments(){
+  $("paymentsBody").innerHTML=payments.map(p=>{
+    const s=students.find(x=>String(x.id)===String(p.student_id));
+    return '<tr><td>'+readableDate(p.paid_at)+'</td><td><b>'+receiptNo(p)+'</b></td><td>'+esc(s?.full_name||"Unknown")+'</td><td>'+esc(s?.class_name||"—")+'</td><td>'+money(p.amount)+'</td><td>'+esc(p.method)+'</td><td><div class="actions"><button class="secondary" onclick="printReceiptById(\''+p.id+'\')">Receipt</button>'+(s?.parent_whatsapp?'<button class="whatsapp" onclick="whatsappById(\''+p.id+'\')">WhatsApp</button>':'')+'</div></td></tr>';
+  }).join("")||'<tr><td colspan="7">No payments recorded.</td></tr>';
+}
+
+function printReceiptById(id){const p=payments.find(x=>String(x.id)===String(id));if(p)printReceipt(p);}
+function printReceipt(p){
+  const s=students.find(x=>String(x.id)===String(p.student_id));
+  const sch=schools.find(x=>x.id===currentSchoolId);
+
+  const badgeHtml = sch?.badge_url
+    ? '<img src="'+sch.badge_url+'" alt="School Badge" style="height:64px;width:64px;object-fit:contain;margin:0 auto 6px;display:block">'
+    : '';
+
+  const watermarkHtml = sch?.badge_url
+    ? '<img src="'+sch.badge_url+'" alt="" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:62%;max-height:62%;object-fit:contain;opacity:0.08;pointer-events:none;z-index:0">'
+    : '';
+
+  // The uploaded report-card image is a design reference only; it is never printed on receipts.
+  const w=window.open("","_blank");
+  w.document.write(
+    '<!doctype html><html><head><title>Receipt</title>' +
+    '<style>body{font-family:Arial,sans-serif;padding:24px;margin:0;position:relative}' +
+    '.box{position:relative;max-width:620px;margin:auto;border:2px solid #0f172a;padding:24px;border-radius:8px;background:#fff}' +
+    '.overlay{position:relative;z-index:1;background:rgba(255,255,255,0.9);padding:18px;border-radius:6px}' +
+    'h2{text-align:center;margin:0}table{width:100%;border-collapse:collapse;margin:20px 0}td{padding:10px;border-bottom:1px solid #cbd5e1}' +
+    '@media print{body{padding:0}.box{border:none;max-width:100%}}</style></head><body>' +
+    watermarkHtml +
+    '<div class="box"><div class="overlay">' +
+    badgeHtml +
+    '<h2>'+esc(sch?.name||"School")+'</h2><p style="text-align:center">OFFICIAL FEES RECEIPT</p><hr>' +
+    '<p><b>Receipt No:</b> '+receiptNo(p)+'</p><p><b>Date:</b> '+readableDate(p.paid_at)+'</p>' +
+    '<p><b>Student:</b> '+esc(s?.full_name)+' ('+esc(s?.admission_no)+')</p><p><b>Class:</b> '+esc(s?.class_name)+'</p>' +
+    '<table><tr><td>Amount Paid</td><td><b>'+money(p.amount)+'</b></td></tr><tr><td>Method</td><td>'+esc(p.method)+'</td></tr>' +
+    '<tr><td>Total Paid to Date</td><td>'+money(paid(s?.id))+'</td></tr><tr><td>Remaining Balance</td><td><b>'+money(balance(s))+'</b></td></tr></table>' +
+    '<p style="text-align:center;margin-top:30px">Thank you for paying fees!</p>' +
+    '</div></div><script>window.onload=()=>window.print()<\/script></body></html>'
+  );
+  w.document.close();
+}
+
+async function addExpense(){
+  const title=$("expTitle").value.trim();
+  const category=$("expCategory").value;
+  const amount=Number($("expAmount").value);
+  const date=$("expDate").value||new Date().toISOString().slice(0,10);
+  const method=$("expMethod").value;
+  if(!title||!amount||amount<=0){message("expenseMessage","Enter title and valid amount.",true);return;}
+  const {error}=await db.from("expenses").insert({school_id:currentSchoolId,title,category,amount,date,method});
+  if(error){message("expenseMessage",error.message,true);return;}
+  $("expTitle").value="";$("expAmount").value="";
+  await refreshAll();
+  message("expenseMessage","Expense recorded successfully!");
+  alert("✅ Expense recorded successfully!");
+}
+
+function renderExpenses(){
+  $("expensesBody").innerHTML=expenses.map(e=>'<tr><td>'+esc(e.date)+'</td><td style="font-weight:600">'+esc(e.title)+'</td><td>'+esc(e.category)+'</td><td>'+money(e.amount)+'</td><td>'+esc(e.method)+'</td><td><button class="danger" onclick="deleteExpense(\''+e.id+'\')">Delete</button></td></tr>').join("")||'<tr><td colspan="6">No expenses logged.</td></tr>';
+}
+
+async function deleteExpense(id){
+  if(!confirm("Delete this expense record?"))return;
+  const {error}=await db.from("expenses").delete().eq("id",id).eq("school_id",currentSchoolId);
+  if(error){alert("Error deleting expense: "+error.message);return;}
+  await refreshAll();
+}
+
+function editStaff(id){
+  const st=staff.find(x=>String(x.id)===String(id));
+  if(!st)return;
+  $("editStaffId").value=st.id;
+  $("staffNo").value=st.staff_no||"";
+  $("staffName").value=st.full_name||"";
+  $("staffPosition").value=st.position||"";
+  $("staffSalary").value=st.monthly_salary||0;
+  $("staffPhone").value=st.phone||"";
+  $("staffFormTitle").textContent="Edit Staff: "+st.full_name;
+  $("cancelStaffEdit").classList.remove("hidden");
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function resetStaffForm(){
+  $("editStaffId").value="";
+  $("staffNo").value="";
+  $("staffName").value="";
+  $("staffPosition").value="";
+  $("staffSalary").value="0";
+  $("staffPhone").value="";
+  $("staffFormTitle").textContent="Staff / Teacher Registration";
+  $("cancelStaffEdit").classList.add("hidden");
+  $("staffMessage").innerHTML="";
+}
+
+async function saveStaff(){
+  const editId=$("editStaffId").value;
+  const staff_no=$("staffNo").value.trim();
+  const full_name=$("staffName").value.trim();
+  const position=$("staffPosition").value.trim();
+  const monthly_salary=Number($("staffSalary").value||0);
+  const phone=$("staffPhone").value.trim();
+
+  if(!staff_no||!full_name||!position){message("staffMessage","Fill in staff number, name, and position.",true);return;}
+  const payload={school_id:currentSchoolId,staff_no,full_name,position,monthly_salary,phone:phone||null};
+  let error=null;
+  if(editId){
+    const res=await db.from("staff").update(payload).eq("id",editId).eq("school_id",currentSchoolId);
+    error=res.error;
+  }else{
+    const res=await db.from("staff").insert(payload);
+    error=res.error;
+  }
+  if(error){message("staffMessage",error.message,true);return;}
+  resetStaffForm();
+  await refreshAll();
+  const successText = editId ? "Staff member updated successfully!" : "Staff member added successfully!";
+  message("staffMessage", successText);
+  alert("✅ " + successText);
+}
+
+function renderStaff(){
+  $("staffBody").innerHTML=staff.map(s=>'<tr><td>'+esc(s.staff_no)+'</td><td style="font-weight:600">'+esc(s.full_name)+'</td><td>'+esc(s.position)+'</td><td>'+money(s.monthly_salary)+'</td><td>'+esc(s.phone||"—")+'</td><td><div class="actions"><button class="secondary" onclick="editStaff(\''+s.id+'\')">Edit</button><button class="danger" onclick="deleteStaff(\''+s.id+'\')">Delete</button></div></td></tr>').join("")||'<tr><td colspan="6">No staff registered.</td></tr>';
+  
+  $("staffSalaryStatusBody").innerHTML=staff.map(s=>'<tr><td>'+esc(s.staff_no)+'</td><td style="font-weight:600">'+esc(s.full_name)+'</td><td>'+esc(s.position)+'</td><td>'+money(staffExpected(s))+'</td><td>'+money(staffPaid(s.id))+'</td><td><b>'+money(staffBalance(s))+'</b></td></tr>').join("")||'<tr><td colspan="6">No staff registered.</td></tr>';
+}
+
+function renderStaffSelect(){
+  $("salaryStaff").innerHTML=staff.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.staff_no)+" - "+esc(s.full_name)+' ('+esc(s.position)+')</option>').join("");
+}
+
+async function deleteStaff(id){
+  const st=staff.find(x=>String(x.id)===String(id));
+  if(!st)return;
+  if(!confirm("Permanently delete teacher "+st.full_name+" AND all associated salary history? This cannot be undone."))return;
+
+  const salRes = await db.from("salary_payments").delete().eq("staff_id",id).eq("school_id",currentSchoolId);
+  if(salRes.error){alert("Failed to delete staff salary history: "+salRes.error.message);return;}
+
+  const {error}=await db.from("staff").delete().eq("id",id).eq("school_id",currentSchoolId);
+  if(error){alert("Error deleting staff: "+error.message);return;}
+  await refreshAll();
+}
+
+async function recordSalary(){
+  const staff_id=$("salaryStaff").value;
+  const amount=Number($("salaryAmount").value);
+  const month=$("salaryMonth").value;
+  const method=$("salaryMethod").value;
+  const reference=$("salaryReference").value.trim();
+
+  if(!staff_id||!amount||!month){message("payrollMessage","Select staff, month and amount.",true);return;}
+  const {error}=await db.from("salary_payments").insert({school_id:currentSchoolId,staff_id,amount,month,method,reference:reference||null,paid_at:new Date().toISOString()});
+  if(error){message("payrollMessage",error.message,true);return;}
+  $("salaryAmount").value="";$("salaryReference").value="";
+  await refreshAll();
+  message("payrollMessage","Salary payment recorded successfully!");
+  alert("✅ Salary payment recorded successfully!");
+}
+
+function renderPayroll(){
+  $("payrollBody").innerHTML=salaries.map(p=>{
+    const st=staff.find(x=>String(x.id)===String(p.staff_id));
+    return '<tr><td>'+readableDate(p.paid_at)+'</td><td style="font-weight:600">'+esc(st?.full_name||"Unknown")+'</td><td>'+esc(p.month)+'</td><td>'+money(p.amount)+'</td><td>'+esc(p.method)+'</td><td>'+esc(p.reference||"—")+'</td></tr>';
+  }).join("")||'<tr><td colspan="6">No salary disbursements recorded.</td></tr>';
+}
+
+function renderAcadClassSelect(){
+  $("acadClassFilter").innerHTML='<option value="">Choose Class</option>'+ALLOWED_CLASSES.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("");
+}
+
+function renderAcadStudents(){
+  const sel=$("acadClassFilter")?.value||"";
+  const list=activeStudents().filter(s=>!sel||String(s.class_name||"").trim()===sel);
+  $("acadStudentSelect").innerHTML=list.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.admission_no)+" - "+esc(s.full_name)+'</option>').join("");
+}
+
+function renderTeacherClassSelect(){
+  $("teacherClassFilter").innerHTML='<option value="">Choose Class</option>'+ALLOWED_CLASSES.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("");
+}
+
+function renderTeacherStudents(){
+  const sel=$("teacherClassFilter")?.value||"";
+  const list=activeStudents().filter(s=>!sel||String(s.class_name||"").trim()===sel);
+  $("teacherStudentSelect").innerHTML=list.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.admission_no)+" - "+esc(s.full_name)+'</option>').join("");
+}
+
+async function saveSubjectMark(){
+  const subjectKey=$("teacherSubject").value;
+  const student_id=$("teacherStudentSelect").value;
+  const markVal=Number($("teacherMarkInput").value);
+  const remarks=$("teacherRemarksInput").value.trim();
+
+  if(!student_id||isNaN(markVal)){message("teacherMarkMessage","Select a student and enter a valid mark.",true);return;}
+
+  let existing=academics.find(a=>String(a.student_id)===String(student_id));
+  let error=null;
+
+  let scoresObj = existing?.scores || {};
+  scoresObj[subjectKey] = markVal;
+
+  let updatePayload = { scores: scoresObj };
+  if(remarks) updatePayload.teacher_remarks = remarks;
+
+  if(existing){
+    const res=await db.from("academics").update(updatePayload).eq("id", existing.id).eq("school_id", currentSchoolId);
+    error=res.error;
+  }else{
+    let newPayload={ school_id: currentSchoolId, student_id, term: currentTerm, scores: scoresObj };
+    if(remarks) newPayload.teacher_remarks=remarks;
+
+    const res=await db.from("academics").insert(newPayload);
+    error=res.error;
+  }
+
+  if(error){message("teacherMarkMessage", error.message, true);return;}
+  $("teacherMarkInput").value="";$("teacherRemarksInput").value="";
+  await refreshAll();
+  message("teacherMarkMessage","Subject mark saved successfully!");
+  alert("✅ Subject mark saved successfully!");
+}
+
+async function saveAcademics(){
+  const student_id=$("acadStudentSelect").value;
+  if(!student_id){message("acadMessage","Select a student.",true);return;}
+
+  let scoresObj = {};
+  customSubjects.forEach(s => {
+    const valInput = Number($("mark_"+s.id)?.value || 0);
+    scoresObj[s.id] = valInput;
+  });
+
+  const teacher_remarks=$("acadTeacherRemarks").value.trim();
+  const head_remarks=$("acadHeadRemarks").value.trim();
+
+  let existing=academics.find(a=>String(a.student_id)===String(student_id));
+  let payload={school_id:currentSchoolId, student_id, term:currentTerm, scores:scoresObj, teacher_remarks, head_remarks};
+  let error=null, savedData=null;
+
+  if(existing){
+    const res=await db.from("academics").update(payload).eq("id",existing.id).eq("school_id",currentSchoolId).select().single();
+    error=res.error; savedData=res.data;
+  }else{
+    const res=await db.from("academics").insert(payload).select().single();
+    error=res.error; savedData=res.data;
+  }
+
+  if(error){message("acadMessage",error.message,true);return;}
+  customSubjects.forEach(s => { if($("mark_"+s.id)) $("mark_"+s.id).value="0"; });
+  $("acadTeacherRemarks").value=""; $("acadHeadRemarks").value="";
+  await refreshAll();
+  message("acadMessage","Academic report saved successfully!");
+  alert("✅ Academic report saved successfully!");
+  if(confirm("Download 1-page Word report card?"))printReportCard(savedData);
+}
+
+function renderAcademicsTable(){
+  $("acadBody").innerHTML=academics.map(a=>{
+    const s=students.find(x=>String(x.id)===String(a.student_id));
+    const scores = a.scores || {};
+    const subCount = Object.keys(scores).length;
+    const tot = Object.values(scores).reduce((acc,b)=>acc+Number(b||0),0);
+    return '<tr><td>'+esc(a.term)+'</td><td style="font-weight:600">'+esc(s?.full_name||"Unknown")+'</td><td>'+esc(s?.class_name||"—")+'</td><td>'+subCount+' Subjects</td><td><b>'+tot+'</b></td><td><div class="actions"><button class="secondary" onclick="printReportCardById(\''+a.id+'\')">PDF Report</button><button class="danger" onclick="deleteAcademics(\''+a.id+'\')">Delete</button></div></td></tr>';
+  }).join("")||'<tr><td colspan="6">No academic reports recorded for this term.</td></tr>';
+}
+
+function printReportCardById(id){const a=academics.find(x=>String(x.id)===String(id));if(a)printReportCard(a);}
+function printReportCard(a){
+  if(!a)return;
+  const s=students.find(x=>String(x.id)===String(a.student_id));
+  const sch=schools.find(x=>x.id===currentSchoolId);
+  const scores = (a && typeof a.scores === "object" && a.scores) ? a.scores : {};
+  const layout = getTemplateLayout(currentSchoolId);
+
+  const normKey = k => String(k || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const scoreMap = {};
+  Object.keys(scores).forEach(k => { scoreMap[normKey(k)] = scores[k]; });
+
+  const entries = customSubjects
+    .map(sub => {
+      const raw = scores[sub.id] !== undefined
+        ? scores[sub.id]
+        : (scoreMap[normKey(sub.id)] !== undefined ? scoreMap[normKey(sub.id)] : scoreMap[normKey(sub.name)]);
+      return { name: sub.name, score: raw };
+    })
+    .filter(row => row.score !== undefined && row.score !== null && row.score !== "" && (layout.showZeroRows || Number(row.score) > 0));
+
+  const subKeys = Object.keys(scores).filter(k => scores[k] !== undefined && scores[k] !== null && scores[k] !== "");
+  const tot = subKeys.reduce((acc,k)=>acc+Number(scores[k]||0),0);
+  const avg = subKeys.length ? (tot / subKeys.length).toFixed(1) : "0.0";
+
+  const hasBadge = Boolean(sch?.badge_url && (sch.badge_url.startsWith("data:image/") || /^https?:\/\//i.test(sch.badge_url)));
+  const hasPassport = Boolean(s?.passport_url && (s.passport_url.startsWith("data:image/") || /^https?:\/\//i.test(s.passport_url)));
+
+  const rowsHtml = entries.length
+    ? entries.map(row => {
+        const n = Number(row.score || 0);
+        const grade = n >= 75 ? "D" : n >= 50 ? "C" : n >= 35 ? "P" : "F";
+        return '<tr><td>'+esc(row.name)+'</td><td style="text-align:center">'+n+'</td><td style="text-align:center">'+grade+'</td></tr>';
+      }).join("")
+    : '<tr><td colspan="3" style="text-align:center;color:#475569">No non-zero marks recorded yet.</td></tr>';
+
+  const padTopPt = Math.max(10, Math.round((layout.top / 100) * 842));
+  const padLeftPt = Math.max(12, Math.round((layout.left / 100) * 595));
+  const fontPt = Math.max(8, Math.min(12, Math.round(layout.fontSize * 0.85)));
+
+  const docHtml =
+    '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
+    '<head><meta charset="utf-8"><title>Report Card - '+esc(s?.full_name||"Student")+'</title>' +
+    '<style>' +
+    '@page{size:A4 portrait;margin:0.25in;mso-page-orientation:portrait}' +
+    'body{font-family:Arial,sans-serif;color:#0f172a;margin:0;padding:0;font-size:'+fontPt+'pt}' +
+    '.page-wrap{position:relative;width:100%;padding:'+Math.min(48,Math.round(padTopPt*0.35))+'pt '+Math.min(28,Math.round(padLeftPt*0.4))+'pt 10pt 10pt;page-break-inside:avoid}' +
+    '.badge-watermark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:58%;height:58%;object-fit:contain;opacity:.075;z-index:0;pointer-events:none}' +
+    '.page-wrap>*{position:relative;z-index:1}' +
+    '.hdr-tbl{width:100%;border-collapse:collapse;border-bottom:1.5px solid #0f172a;margin-bottom:6px}' +
+    '.hdr-tbl td{border:none;vertical-align:middle;padding:3px}' +
+    '.meta-tbl{width:100%;border-collapse:collapse;margin-bottom:6px;font-size:'+(fontPt-0.5)+'pt}' +
+    '.meta-tbl td{border:1px solid #334155;padding:3px 6px;background:rgba(255,255,255,0.92)}' +
+    '.marks-tbl{width:100%;border-collapse:collapse;font-size:'+(fontPt-1)+'pt;margin-bottom:6px}' +
+    '.marks-tbl th,.marks-tbl td{border:1px solid #334155;padding:2.5px 5px;background:rgba(255,255,255,0.92)}' +
+    '.marks-tbl th{background:#e2e8f0;text-align:left}' +
+    '.remarks-box{border:1px solid #334155;padding:5px 7px;margin-bottom:6px;font-size:'+(fontPt-0.5)+'pt;background:rgba(255,255,255,0.94)}' +
+    '.sig-tbl{width:100%;border-collapse:collapse;margin-top:8px;font-size:'+(fontPt-0.5)+'pt}' +
+    '.sig-tbl td{border:none;padding-top:10px}' +
+    '</style></head><body>' +
+    '<div class="page-wrap">' +
+      (hasBadge ? '<img class="badge-watermark" src="'+esc(sch.badge_url)+'" alt="">' : '') +
+      '<table class="hdr-tbl"><tr>' +
+        '<td style="width:58px">'+(hasBadge?'<img src="'+esc(sch.badge_url)+'" width="50" height="50" alt="Badge">':'')+'</td>' +
+        '<td style="text-align:center"><div style="font-size:13pt;font-weight:700">'+esc(sch?.name||"School")+'</div><div style="font-size:9.5pt;font-weight:600">OFFICIAL REPORT CARD — '+esc(a.term||currentTerm)+'</div></td>' +
+        '<td style="width:66px;text-align:right">'+(hasPassport?'<img src="'+esc(s.passport_url)+'" width="58" height="66" alt="Passport">':'')+'</td>' +
+      '</tr></table>' +
+      '<table class="meta-tbl">' +
+        '<tr><td><b>Name:</b> '+esc(s?.full_name||"")+'</td><td><b>Adm No:</b> '+esc(s?.admission_no||"")+'</td></tr>' +
+        '<tr><td><b>Class:</b> '+esc(s?.class_name||"")+'</td><td><b>Term:</b> '+esc(a.term||currentTerm)+'</td></tr>' +
+      '</table>' +
+      '<table class="marks-tbl">' +
+        '<thead><tr><th>Subject</th><th style="width:62px;text-align:center">Score</th><th style="width:55px;text-align:center">Grade</th></tr></thead>' +
+        '<tbody>'+rowsHtml+'</tbody>' +
+        '<tfoot><tr><td><b>Total / Average</b></td><td style="text-align:center"><b>'+tot+'</b></td><td style="text-align:center"><b>'+avg+'%</b></td></tr></tfoot>' +
+      '</table>' +
+      '<div class="remarks-box">' +
+        '<div><b>Class Teacher:</b> '+esc(a.teacher_remarks||"—")+'</div>' +
+        '<div><b>Headteacher:</b> '+esc(a.head_remarks||"—")+'</div>' +
+      '</div>' +
+      '<table class="sig-tbl"><tr><td>Headteacher Signature: ________________</td><td style="text-align:right">Official Stamp: ________________</td></tr></table>' +
+    '</div></body></html>';
+
+  if (typeof html2pdf === "undefined") {
+    alert("PDF generator did not load. Check your internet connection and try again.");
+    return;
+  }
+
+  const holder = document.createElement("div");
+  holder.innerHTML = docHtml;
+  const reportElement = holder.querySelector(".page-wrap");
+  if (!reportElement) {
+    alert("The report card could not be prepared. Please try again.");
+    return;
+  }
+
+  reportElement.style.width = "794px";
+  reportElement.style.minHeight = "1123px";
+  reportElement.style.boxSizing = "border-box";
+  reportElement.style.background = "#ffffff";
+  reportElement.style.overflow = "hidden";
+  document.body.appendChild(reportElement);
+
+  const safeName = String(s?.full_name || "student").replace(/[^a-z0-9_-]/gi, "_");
+  const safeTerm = String(a.term || currentTerm).replace(/[^a-z0-9_-]/gi, "_");
+
+  html2pdf().set({
+    margin: 0,
+    filename: safeName + "_" + safeTerm + "_Report.pdf",
+    image: { type: "jpeg", quality: 0.98 },
+    html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
+    jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+    pagebreak: { mode: ["avoid-all", "css", "legacy"] }
+  }).from(reportElement).save().then(() => {
+    reportElement.remove();
+  }).catch(err => {
+    reportElement.remove();
+    console.error(err);
+    alert("Could not generate the PDF. Please try again.");
+  });
+}
+
+async function deleteAcademics(id){
+  if(!confirm("Delete this academic report?"))return;
+  const {error}=await db.from("academics").delete().eq("id",id).eq("school_id",currentSchoolId);
+  if(error){alert("Error deleting record: "+error.message);return;}
+  await refreshAll();
+}
+
+function exportCSV(type){
+  let rows=[];
+  if(type==="students"){
+    rows=[["Admission","Name","Level","Class","DOB","Gender","Residence","Combination","Expected Fees","Paid","Balance","Parent Email","Status"]];
+    students.forEach(s=>rows.push([s.admission_no,s.full_name,s.education_level||"O-Level",s.class_name,s.dob||"",s.gender||"",s.residence||"",s.subject_combination||"",expected(s),paid(s.id),balance(s),s.parent_email||"",s.status||"Active"]));
+  }else if(type==="payments"){
+    rows=[["Date","Receipt","Student","Class","Amount","Method","Reference"]];
+    payments.forEach(p=>{const s=students.find(x=>String(x.id)===String(p.student_id));rows.push([readableDate(p.paid_at),receiptNo(p),s?.full_name||"",s?.class_name||"",p.amount,p.method,p.reference||""]);});
+  }else if(type==="expenses"){
+    rows=[["Date","Title","Category","Amount","Method"]];
+    expenses.forEach(e=>rows.push([e.date,e.title,e.category,e.amount,e.method]));
+  }else if(type==="staff"){
+    rows=[["Staff No","Name","Position","Monthly Salary","Phone"]];
+    staff.forEach(s=>rows.push([s.staff_no,s.full_name,s.position,s.monthly_salary,s.phone||""]));
+  }else if(type==="academics"){
+    rows=[["Term","Student","Class","Subjects Recorded"]];
+    academics.forEach(a=>{const s=students.find(x=>String(x.id)===String(a.student_id));rows.push([a.term,s?.full_name||"",s?.class_name||"",Object.keys(a.scores||{}).length]);});
+  }
+  const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download=type+"_export_"+new Date().toISOString().slice(0,10)+".csv";
+  document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+
+function handleGlobalSearch(q){
+  q=q.toLowerCase();
+  if(!q)return;
+  if(q.includes("s.")||q.includes("class")){showPage("classes");}
+  else if(q.includes("pay")||q.includes("fee")){showPage("payments");}
+  else if(q.includes("staff")||q.includes("teacher")){showPage("staff");}
+  else{showPage("students");$("studentSearch").value=q;renderStudents();}
+}
+
+db.auth.onAuthStateChange((event)=>{
+  if(event==="SIGNED_OUT"){
+    currentUser=null;currentSchoolId=null;
+    $("app").classList.add("hidden");
+    $("loginScreen").classList.remove("hidden");
+  }
+});
+
+(async()=>{
+  const {data}=await db.auth.getSession();
+  if(data.session)await startApp(data.session.user);
+  else $("loginScreen").classList.remove("hidden");
+})();
+</script>
+</body>
+</html>
